@@ -1,0 +1,40 @@
+# 10: Later
+
+These ideas were considered and kept out of the first version. They are
+written down so they are not lost, and so that they get **decided rather
+than drifted into**. Moving one into scope means updating
+[01](01-overview.md) first, in its own pull request.
+
+## Plausible next steps
+
+- **More drivers.** Another coding agent CLI that can be driven remotely
+  could be added as a second driver ([04](04-drivers.md)), and nothing else
+  would change. Not built until one is actually wanted and has its own
+  remote-control story, because a driver that can only start an agent the
+  phone can't reach doesn't serve the goal.
+- **macOS.** launchd instead of systemd, and something instead of
+  `systemd-run --scope` to keep sessions out of the daemon's process tree.
+  The Go code is portable. The process model and the installer are not.
+- **A page on eumaeus.** The same list of machines, folders and sessions as
+  the MCP tools, with launch and resume buttons, for when talking to Claude
+  is the slow way. It is eumaeus's to build.
+- **Worktree launches.** Start a session in a fresh git worktree of the
+  folder (`claude remote-control --spawn worktree`), so two sessions on one
+  repository don't share a working tree.
+- **Notifications.** Tell the phone when a session is `waiting` for input.
+  The Claude app may already do this for Remote Control sessions, so check
+  that before building anything.
+
+## Probably never
+
+- **Relaying the conversation through eumaeus.** Remote Control does it
+  better, and eumaeus deliberately has no streaming.
+- **Showing transcripts or files on the phone.** Resume the session instead.
+- **Cloning repositories or creating projects from the phone.** Start an
+  agent in a parent folder and ask it.
+- **Running arbitrary commands.** This is a launcher, not a remote shell
+  ([07](07-security.md)).
+- **Several users on one machine.** One agent-boot per user would work, but
+  nothing is designed for it.
+- **Push from eumaeus.** Polling (or long-polling) is enough
+  ([05](05-eumaeus-api.md)).
