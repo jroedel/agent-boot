@@ -81,8 +81,9 @@ phone which sessions it can stop.
 - **Returns:**
   - the request ([05](05-eumaeus-api.md)) and its `state` (queued, claimed,
     succeeded, failed or expired);
-  - on success, the session, including the `name` to look for in the Claude
-    app;
+  - on success, the session, including its `url`
+    (`https://claude.ai/code/session_…`), which opens it in the Claude app,
+    and its `name`;
   - on failure, the one-sentence `error`.
 
 Write tools return as soon as the request is queued, and this tool follows

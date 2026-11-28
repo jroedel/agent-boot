@@ -68,6 +68,7 @@ names and shapes.
 ```json
 { "status": "succeeded",
   "session": { "session_id": "…", "name": "sum-app", "remote_control": true,
+               "url": "https://claude.ai/code/session_…",
                "started_at": "…", "attach": "agent-boot attach sum-app" } }
 ```
 

@@ -71,6 +71,11 @@ running.
 
 ### One tmux server, in a unit of its own
 
+(Tested 2026-11-28 with tmux 3.6. Each session's scope held only the
+agent's own processes, and stopping it closed just that window. Changing
+`window-size`/`default-size` on the running server crashed tmux, so the
+window size is set when the server is created, with `new-session -x -y`.)
+
 All sessions live in **one tmux server** on its own socket
 (`tmux -L agent-boot`), run by its own user unit, `agent-boot-tmux.service`,
 with `exit-empty off` so it stays up with no sessions. agent-boot starts
@@ -146,6 +151,11 @@ stopped from the phone ([07](07-security.md)).
   Without them, every attached terminal would follow whichever window was
   selected last.
 
+Tested 2026-11-28: `systemd-run --user --collect -- gnome-terminal --wait --
+tmux -L … new-session -t agents …`, started from the user's systemd
+manager, opened a window on the GNOME Wayland desktop, attached to its own
+grouped session.
+
 `desk_terminal` in the config sets which terminal program to use (default
 `gnome-terminal --`), and `popup_on_launch` can turn the pop-up off.
 
@@ -188,15 +198,18 @@ works if Chrome was already open".
 ### The browser companion
 
 - **Starting Chrome:** if no Chrome is running for this user, `Ensure`
-  starts it (`browser_command`, default `google-chrome`) with
-  `systemd-run --user --collect`. Like the pop-up terminal, it then belongs
-  to neither agent-boot nor the session, and it keeps running after the
-  session ends. It uses the user's normal Chrome profile, because that is
-  where the Claude extension is installed and signed in.
-- **Ready means** Chrome is running and the extension's native messaging
-  host is registered (`~/.config/google-chrome/NativeMessagingHosts/`).
-  How to tell that the extension has actually connected, rather than
-  waiting a fixed few seconds, is the first thing to find out in testing.
+  starts it (`browser_command`, default `google-chrome`) **with
+  `https://claude.ai/chrome` as the page to open**, using
+  `systemd-run --user --collect`. Like the pop-up terminal, Chrome then
+  belongs to neither agent-boot nor the session, and it keeps running after
+  the session ends. It uses the user's normal Chrome profile, because that
+  is where the Claude extension is installed and signed in. The page is
+  what wakes the extension: without it, the extension often stays
+  disconnected after Chrome starts (see "Tested" below).
+- **There is no readiness check.** No local signal tells "connected" from
+  "not connected" (see "Tested" below), and none is needed: the agent's
+  browser tools connect when they are first used. `Ensure` makes sure
+  Chrome is running and has opened the page, and that is all.
 - **A desktop is required.** Chrome needs a screen to open on, so the
   browser is available only while the user is logged into the desktop
   (`graphical-session.target`, as for the pop-up). If nobody is logged in,
@@ -208,16 +221,21 @@ works if Chrome was already open".
   then see "browser: available", "not logged into the desktop" or "Claude
   extension not set up" before asking.
 
-### Needs testing before it is built
+### Tested (2026-11-28, Claude Code 2.1.332, Chrome on GNOME Wayland)
 
-- Does `claude --remote-control N --chrome` connect reliably once Chrome is
-  running, and how soon after Chrome starts?
-- What is a dependable readiness signal for the extension?
-- Does Claude Code's own `/chrome` setting interact with the flag?
-  `claude remote-control --help` says sessions started from a project
-  follow the machine's `/chrome` setting.
-- What happens to the connection when Chrome is closed while a session is
-  using it, and when it is opened again?
+These were run with the design above, by hand: a tmux server in its own
+user unit, each session in a window holding a `systemd-run --user --scope`,
+and Chrome started with `systemd-run --user`. Each answer came from asking
+the session to open a page with its browser tools.
+
+| Question | What happened |
+|---|---|
+| Is `--chrome` needed? | **Yes.** Without it, the session has no browser tools at all, because Claude Code's `/chrome` setting is off on this machine. The driver therefore always passes `--chrome` or `--no-chrome` explicitly, so the machine's own setting never decides. |
+| Must Chrome be running before Claude starts? | **No.** A session started with `--chrome` while Chrome was closed connected once Chrome was started, with no restart. The order in `Ensure` is kept anyway, because it costs nothing. |
+| What actually goes wrong? | **The extension stays disconnected after Chrome starts.** After a restart, `list_connected_browsers` stayed empty for minutes, for an old session and a fresh one alike. Opening `https://claude.ai/chrome` in that Chrome connected it within about 15 seconds. Starting Chrome with that page connected at once, twice in a row. This is very likely the "sometimes it only works if Chrome is already open" problem. |
+| Is there a readiness signal? | **No usable one.** Chrome runs a native host (the Claude Desktop app's `chrome-native-host`), and it listens on a socket in `/tmp/claude-mcp-browser-bridge-<user>/`. Both exist **even while the extension is disconnected**, and no `claude --chrome-native-host` process appeared even when it worked. |
+| Chrome closed during a session, then reopened? | While closed, browser tools fail with "Browser extension is not connected…". After reopening (and waking the extension), **the same session works again** without a restart. |
+| Two sessions, one Chrome? | **Fine.** Both used the browser at the same time, and each got its own tab group. |
 
 ## The Claude Code driver
 
@@ -238,6 +256,16 @@ Claude account, and agent-boot never sees it.
 `WaitReady` watches for the process's `~/.claude/sessions/<pid>.json`, for
 up to about 20 seconds. It is ready once that file exists and shows Remote
 Control attached (`bridgeSessionId`). The session ID comes from that file.
+Two more facts come from testing:
+
+- **The phone gets a link.** `bridgeSessionId` (`session_…`) is the last
+  part of the session's claude.ai address,
+  `https://claude.ai/code/<bridgeSessionId>`. That is the address Claude
+  Code prints as "Continue here, on your phone, or at …". `Started` carries
+  it as `url`, so the phone can open the session directly.
+- **Match by PID, never by name.** The file's `name` is Claude Code's own
+  (`nameSource: "derived"`). In testing, it differed from the name given to
+  `--remote-control`.
 
 ### Resume
 
@@ -262,6 +290,13 @@ refused, not downgraded. `bypassPermissions` is possible only on a machine
 whose owner added it to the list by hand. The server can never widen what
 the machine allows.
 
+**The driver always passes `--permission-mode`**, using
+`default_permission_mode` when the request names none. In testing, a
+Remote Control session started without the flag came up in **auto mode**,
+which is wider than the machine's own default. `claude remote-control
+--help` says the same thing: Remote Control turns on auto mode for
+sessions unless told otherwise.
+
 The names are Claude Code's own. CLI 2.1.332 accepts `acceptEdits`, `auto`,
 `bypassPermissions`, `manual`, `dontAsk` and `plan` for
 `--permission-mode`, but `claude remote-control --help` still says
@@ -282,19 +317,25 @@ in `Capabilities`, rather than hard-coding the list.
 
 ## Open questions
 
-- **More than one session wanting the browser.** One Chrome serves several
-  sessions through the same extension. Is that fine, or do they get in each
-  other's way?
-- **tmux isn't installed on the first machine** (checked 2026-11-28). The
-  install script has to install it or say so.
+- **Waking an already-running Chrome.** If Chrome is already open,
+  `Ensure` can't tell whether its extension is connected. Should it open
+  `https://claude.ai/chrome` there too, which costs one extra tab per
+  launch, or trust that a Chrome someone is using is awake?
+- **The trust dialog.** In a folder Claude Code hasn't been told to trust,
+  a new session stops at "Quick safety check: Is this a project you created
+  or one you trust?" before Remote Control starts, so the phone can't reach
+  it. As written, `WaitReady` times out and the launch fails ("<folder>
+  isn't trusted by Claude Code on <machine>: open it there once"). The
+  alternative is to treat the configured roots as trusted and answer the
+  dialog through tmux. That is convenient, but it is a decision about trust
+  that the user should make, not the code.
+- **A login about to expire.** Claude Code shows "Your login expires in 3
+  days". Should `Capabilities` report that, so the phone can warn before a
+  launch fails?
 - **Taking over a desk session.** A session running at the desk without
   Remote Control can be listed but not reached from the phone, and resuming
   it is refused while it runs. Is "stop it at the desk, then resume it from
   the phone" an acceptable answer, or should there be a way?
-- **A link instead of a name.** The running session's file has a
-  `bridgeSessionId` once Remote Control is attached. If that maps to a stable
-  claude.ai URL, the phone could get a link that opens the session, rather
-  than a name to look for.
 - **`claude remote-control` server mode** (`--spawn same-dir|worktree|session`)
   keeps a long-running process in a folder, from which the Claude app can
   start sessions itself. Should a launch start that instead of a single
