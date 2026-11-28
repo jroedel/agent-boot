@@ -158,6 +158,7 @@ resumable_max_age = "30d"
 send_titles = true
 
 [desk]
+popup_on_launch = true                # a window pops up for each session started while logged into the desktop
 autostart_attach = true               # open the sessions' terminals at desktop login
 desk_terminal = ["gnome-terminal", "--"]
 ```

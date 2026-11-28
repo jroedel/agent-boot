@@ -48,10 +48,11 @@ with nothing more. Story 7 happens at the machine.
    agent-boot started.
 6. **"Is the laptop even on?"** The phone lists machines, when each was last
    seen, and which version of agent-boot it runs.
-7. **Back at the desk.** I log into the machine and the terminals of the
-   sessions the phone started are on the screen. I can type in them too.
-   This one needs no tool: it is `agent-boot attach`, optionally opened at
-   login ([04](04-drivers.md)).
+7. **At the desk.** If I'm logged into the machine when the phone starts a
+   session, a terminal window for it pops up on the screen. When I log in
+   later, the sessions' terminals open by themselves. I can type in them
+   too. This one needs no tool: it happens at the machine
+   ([04](04-drivers.md), "Seeing it at the desk").
 
 ## What it is not (non-goals)
 

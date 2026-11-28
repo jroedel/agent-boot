@@ -122,13 +122,32 @@ stopped from the phone ([07](07-security.md)).
 
 ### Seeing it at the desk
 
-- `agent-boot attach [name]` opens the shared server's `agents` session, at
-  that session's window if a name is given. It is plain
-  `tmux -L agent-boot attach` with the right target.
-- **Optional autostart**: the installer can add
-  `~/.config/autostart/agent-boot-attach.desktop`, which opens a terminal
-  running `agent-boot attach` when this user logs into the desktop
-  (`desk_terminal` in the config sets which terminal program to use).
+- **A window pops up when the phone starts a session.** After a launch or
+  resume succeeds, if this user is logged into the desktop, agent-boot
+  opens a terminal window showing the new session. It does this whether the
+  request came from the phone or from the command line. "Logged into the
+  desktop" means `graphical-session.target` is active in the user's systemd
+  manager. The desktop has then put `DISPLAY`/`WAYLAND_DISPLAY` into that
+  manager's environment, so a program started from it can open a window.
+  The terminal is started with `systemd-run --user --collect`, so it
+  belongs to neither agent-boot nor the session, and closing the window
+  never stops the session. When nobody is logged into the desktop, nothing
+  happens and the launch succeeds as usual. Opening the window is extra, so
+  if it fails, that is logged and doesn't fail the launch.
+- **At desktop login** (optional), the installer can add
+  `~/.config/autostart/agent-boot-attach.desktop`. It opens one terminal
+  running `agent-boot attach`, so sessions started while nobody was
+  logged in are on the screen too.
+- `agent-boot attach [name]` is what both of those run, and what a person
+  types. It joins the shared server through a **grouped session**
+  (`tmux -L agent-boot new-session -t agents`, removed when its window
+  closes) and selects that session's window if a name is given. With
+  grouped sessions, each window on the screen shows its own session.
+  Without them, every attached terminal would follow whichever window was
+  selected last.
+
+`desk_terminal` in the config sets which terminal program to use (default
+`gnome-terminal --`), and `popup_on_launch` can turn the pop-up off.
 
 The window at the desk and the phone drive the same session, and either one
 can type.
@@ -196,9 +215,9 @@ in `Capabilities`, rather than hard-coding the list.
 
 ## Open questions
 
-- **A window when the phone launches.** Should a session started from the
-  phone while this user is logged into the desktop also open a terminal
-  window on the screen, or is autostart plus `agent-boot attach` enough?
+- **A locked screen.** The pop-up opens behind the lock screen, the same as
+  any other window. Should a locked screen hold the pop-up back until it is
+  unlocked, or does it not matter?
 - **tmux isn't installed on the first machine** (checked 2026-11-28). The
   install script has to install it or say so.
 - **Taking over a desk session.** A session running at the desk without
