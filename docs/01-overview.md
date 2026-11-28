@@ -31,8 +31,8 @@ machines configure their own project roots.
 
 ## User stories
 
-Each story has to be possible through the tools in [06](06-mcp-tools.md),
-with nothing more.
+Stories 1–6 have to be possible through the tools in [06](06-mcp-tools.md),
+with nothing more. Story 7 happens at the machine.
 
 1. **"What can I work on at the desk machine?"** The phone lists the project
    folders, most recently active first.
@@ -48,6 +48,10 @@ with nothing more.
    agent-boot started.
 6. **"Is the laptop even on?"** The phone lists machines, when each was last
    seen, and which version of agent-boot it runs.
+7. **Back at the desk.** I log into the machine and the terminals of the
+   sessions the phone started are on the screen. I can type in them too.
+   This one needs no tool: it is `agent-boot attach`, optionally opened at
+   login ([04](04-drivers.md)).
 
 ## What it is not (non-goals)
 

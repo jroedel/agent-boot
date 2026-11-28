@@ -29,7 +29,8 @@ agent-boot status            this machine's view of itself: version, enrolled?, 
 agent-boot inventory         print what would be reported, as JSON, without sending it
 agent-boot launch <folder>   the driver's launch, run by hand
 agent-boot resume <id>       the driver's resume, run by hand
-agent-boot stop <id>         the driver's stop, run by hand
+agent-boot stop <id>         stop a session it started, run by hand
+agent-boot attach [name]     show the sessions' terminals at the desk (tmux)
 agent-boot update [--check]  self-update now
 agent-boot version           version, platform, Go version, the release key's fingerprint
 ```
@@ -75,15 +76,17 @@ restarts it). Under systemd's default `KillMode=control-group`, anything
 left in the unit's cgroup is killed with it, so every session would end
 every time a release lands.
 
-So every session is started in **its own transient systemd scope**
-(`systemd-run --user --scope --unit=agent-boot-session-<id>`), holding its
-own tmux server, which runs the agent. This gives three things:
+So every session runs **as a window in one shared tmux server**, which has
+a user unit of its own (`agent-boot-tmux.service`). Inside that window, the
+agent runs in **its own transient systemd scope**
+(`systemd-run --user --scope --unit=agent-boot-session-<id>`). This is the
+same for every driver, not only Claude Code. It gives three things:
 
 - restarting, updating or stopping agent-boot never touches a session;
 - stopping a session is stopping its scope, which reliably takes the whole
   process tree with it;
-- at the desk, a person can attach to the same session
-  (`tmux -L agent-boot-<id> attach`).
+- at the desk, `agent-boot attach` shows every session, one window each,
+  and can open by itself at login.
 
 [04](04-drivers.md) has the details.
 
@@ -96,7 +99,7 @@ This repository uses the same Ardan Labs layering as its siblings
 cmd/agent-boot/                         main, the commands, wiring, the probation check
 app/domain/requestapp/                  turning an eumaeus request into a driver call and a result
 business/domain/inventory/inventorybus/ folders + sessions → a snapshot and its hash
-business/domain/driver/                 the Driver interface ([04])
+business/domain/driver/                 the Driver interface and the runner (tmux window + scope) all drivers share ([04])
 business/domain/driver/claudecode/      the Claude Code driver
 business/sdk/eumaeus/                   the client for /api/agents/v1 ([05])
 foundation/                             no domain words: selfupdate, logger, lockfile, paths, gitinfo, systemd, tmux, web (healthz)
@@ -122,7 +125,9 @@ agent-boot follows XDG:
 | `~/.local/bin/agent-boot` | The binary. It lives where its own user can write, so it can replace itself. `.new`, `.old`, `.probation` and `.refused` sit beside it. |
 | `~/.config/agent-boot/config.toml` | The settings, written by a person ([08](08-install-update-and-releases.md)). |
 | `~/.local/share/agent-boot/` | State: `machine-token` (0600), the last inventory hash, the lock, and the record of sessions this agent-boot started. |
-| `~/.config/systemd/user/agent-boot.service` | The unit. |
+| `~/.config/systemd/user/agent-boot.service` | The daemon's unit. |
+| `~/.config/systemd/user/agent-boot-tmux.service` | The shared tmux server that holds every session's terminal. |
+| `~/.config/autostart/agent-boot-attach.desktop` | Optional: opens `agent-boot attach` at desktop login. |
 | The journal | Logs (`journalctl --user -u agent-boot`). |
 
 The record of sessions agent-boot started matters: it is how `stop` knows
@@ -151,6 +156,10 @@ allowed_permission_modes = ["manual", "acceptEdits", "plan"]
 default_permission_mode = "manual"
 resumable_max_age = "30d"
 send_titles = true
+
+[desk]
+autostart_attach = true               # open the sessions' terminals at desktop login
+desk_terminal = ["gnome-terminal", "--"]
 ```
 
 ## Open questions

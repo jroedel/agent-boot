@@ -67,7 +67,7 @@ names and shapes.
 ```json
 { "status": "succeeded",
   "session": { "session_id": "…", "name": "sum-app", "remote_control": true,
-               "started_at": "…", "attach": "tmux -L agent-boot-k3f9 attach" } }
+               "started_at": "…", "attach": "agent-boot attach sum-app" } }
 ```
 
 ```json

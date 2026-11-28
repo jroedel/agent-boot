@@ -25,14 +25,17 @@ Read the pull request a rule came from before changing it.
    `~/.local/bin/agent-boot`.
 2. Writes `~/.config/agent-boot/config.toml` from the example, if there
    isn't one, and stops so a person can set `roots` and `machine_name`.
-3. Installs `~/.config/systemd/user/agent-boot.service`, runs
-   `systemctl --user daemon-reload`, then `enable --now`.
+3. Installs `~/.config/systemd/user/agent-boot.service` and
+   `agent-boot-tmux.service`, runs `systemctl --user daemon-reload`, then
+   `enable --now` for both. If asked, it also installs the autostart entry
+   that opens `agent-boot attach` at desktop login
+   ([04](04-drivers.md), "Seeing it at the desk").
 4. Runs `loginctl enable-linger "$USER"`. Without linger, the user's systemd
    manager stops when the last login ends, and a machine that is switched on
    but not logged into would never pick up a request. That machine is
    exactly the case this tool is for.
-5. Checks that `claude` and `tmux` are on the unit's PATH, and says what to
-   install if not.
+5. Checks that `tmux` and each enabled driver's agent (`claude`) are on the
+   unit's PATH, and says what to install if not.
 
 Then **enrollment**: the admin mints a one-time code on eumaeus
 ([05](05-eumaeus-api.md)), and on the machine a person runs

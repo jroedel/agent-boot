@@ -134,6 +134,7 @@ All three return `{request_id, state: "queued", expires_at}` at once.
 | 4. Pick up yesterday's session | `agents_list_sessions state=resumable` → `agents_resume_session` → `agents_get_request` |
 | 5. Stop the one I started | `agents_list_sessions` → `agents_stop_session` → `agents_get_request` |
 | 6. Is the laptop on? | `agents_list_machines` |
+| 7. Back at the desk | none: it happens on the machine (`agent-boot attach`) |
 
 ## Considered and left out
 
