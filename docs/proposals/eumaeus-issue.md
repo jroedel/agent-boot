@@ -44,7 +44,7 @@ arguments and rationale are in
 | `agents_list_folders` | no | project folders on a machine, most recently active first, with a name filter |
 | `agents_list_sessions` | no | running and resumable sessions: title, folder, branch, age, idle/busy/waiting |
 | `agents_get_request` | no | did my launch, resume or stop succeed, and what name to look for in the Claude app |
-| `agents_launch_session` | yes | queue "start Claude Code in this folder" |
+| `agents_launch_session` | yes | queue "start Claude Code in this folder", optionally with a browser it can drive |
 | `agents_resume_session` | yes | queue "resume this session" |
 | `agents_stop_session` | yes | queue "stop a session agent-boot started" |
 

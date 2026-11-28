@@ -26,8 +26,10 @@ They follow eumaeus's conventions:
   - `machine` (name);
   - `online` (seen within about two heartbeats) and `last_seen_at`;
   - `agent_boot_version`;
-  - `drivers`, each with its name, version, logged-in state and allowed
-    permission modes;
+  - `drivers`, each with its name, version, logged-in state, allowed
+    permission modes and the companions it can use;
+  - `companions`, each with whether it is available now and, if not, why
+    (for example "not logged into the desktop");
   - `roots`;
   - `running_sessions`.
 
@@ -101,10 +103,12 @@ All three return `{request_id, state: "queued", expires_at}` at once.
   - `driver` (default `claude-code`);
   - `name` (optional; the Remote Control session name, defaulting to the
     folder's name);
-  - `permission_mode` (optional).
+  - `permission_mode` (optional);
+  - `companions` (optional, for example `["browser"]` for a Chrome window
+    the agent can drive; [04](04-drivers.md)).
 - **Eumaeus checks before queueing:** the folder is in the machine's latest
-  inventory, the driver is listed, and the permission mode is one the
-  machine allows. A refusal at this point is cheaper and clearer than one
+  inventory, the driver is listed, the permission mode is one the machine
+  allows, and each companion is one the driver can use and is available. A refusal at this point is cheaper and clearer than one
   from the machine. The machine checks everything again regardless
   ([07](07-security.md)).
 
@@ -113,7 +117,7 @@ All three return `{request_id, state: "queued", expires_at}` at once.
 > Pick up that session again.
 
 - **Arguments:** `machine`, `session_id`, `name` (optional),
-  `permission_mode` (optional).
+  `permission_mode` (optional), `companions` (optional).
 - **Eumaeus checks:** the session is listed as resumable, not running.
 
 ### `agents_stop_session`
@@ -134,7 +138,8 @@ All three return `{request_id, state: "queued", expires_at}` at once.
 | 4. Pick up yesterday's session | `agents_list_sessions state=resumable` → `agents_resume_session` → `agents_get_request` |
 | 5. Stop the one I started | `agents_list_sessions` → `agents_stop_session` → `agents_get_request` |
 | 6. Is the laptop on? | `agents_list_machines` |
-| 7. Back at the desk | none: it happens on the machine (`agent-boot attach`) |
+| 7. Start Claude with a browser | `agents_launch_session companions=["browser"]` → `agents_get_request` |
+| 8. At the desk | none: it happens on the machine (`agent-boot attach`) |
 
 ## Considered and left out
 

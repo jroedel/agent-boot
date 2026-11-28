@@ -38,6 +38,7 @@ convenience, never a guarantee:
 | Session (resume) | not known to the driver as resumable, or currently running. The folder is the session's own recorded cwd, never one taken from the request. |
 | Session (stop) | not in this agent-boot's started-sessions file |
 | Permission mode | not in `allowed_permission_modes`. It is refused, not downgraded. |
+| Companions | not enabled in this machine's config, not usable by the driver, or not available now |
 | Name | longer than 64 characters, or contains anything other than letters, digits, space, `-`, `_` and `.` |
 | Expiry | `expires_at` has passed |
 
@@ -47,6 +48,15 @@ fixed parts and validated values, and runs it without a shell (`exec`, not
 `sh -c`). A name goes in as one argument. The only way to run something
 other than the agent is to change agent-boot's code, which is a reviewed
 pull request ([08](08-install-update-and-releases.md)).
+
+## The browser is the user's own
+
+The browser companion opens the user's normal Chrome profile, with its
+sign-ins ([04](04-drivers.md)). An agent given the browser can act on
+websites as the user. That is the point of the feature, and it is also the
+widest power a request can grant. So it is opt-in twice: the machine has to
+enable it (`[companions.browser] enabled`), and each request has to ask for
+it. The server can't turn it on for a machine that hasn't.
 
 ## What leaves the machine
 

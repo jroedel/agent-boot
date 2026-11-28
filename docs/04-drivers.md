@@ -150,7 +150,74 @@ stopped from the phone ([07](07-security.md)).
 `gnome-terminal --`), and `popup_on_launch` can turn the pop-up off.
 
 The window at the desk and the phone drive the same session, and either one
-can type.
+can type. **What matters is that work can carry on at the machine as soon
+as I sit down**, not when the window first appears. So a locked screen
+changes nothing: the window opens behind the lock screen like any other,
+and is there when I log in.
+
+## Companions: a browser for the agent
+
+Some agents work better with something beside them. For Claude Code, that
+is a Chrome window it can drive (Claude in Chrome, `claude --chrome`). Today
+that is fiddly to get right by hand. The session has to be started with
+the flag, and it often only connects if Chrome was already open when Claude
+Code started. From the phone, with nobody at the desk to open Chrome first,
+it is out of reach.
+
+### A companion, not a driver
+
+A browser has no sessions to list, resume or stop, and nobody launches one
+on its own from the phone. It exists for an agent's session. Making it a
+driver would mean fake answers to half of the driver interface. So it gets
+a smaller interface of its own, kept just as separate:
+
+```go
+type Companion interface {
+    Name() string                    // "browser"
+    Check(ctx) Availability          // installed? set up? is there a desktop to show it on?
+    Ensure(ctx) error                // make sure it is running and ready, starting it if not
+}
+```
+
+A driver says which companions it can use and how. The Claude Code driver
+maps `browser` to `--chrome`. A request asks for a companion by name
+(`companions: ["browser"]`). The runner calls `Ensure` **before** starting
+the agent, then adds the driver's flag. That order is the fix for "only
+works if Chrome was already open".
+
+### The browser companion
+
+- **Starting Chrome:** if no Chrome is running for this user, `Ensure`
+  starts it (`browser_command`, default `google-chrome`) with
+  `systemd-run --user --collect`. Like the pop-up terminal, it then belongs
+  to neither agent-boot nor the session, and it keeps running after the
+  session ends. It uses the user's normal Chrome profile, because that is
+  where the Claude extension is installed and signed in.
+- **Ready means** Chrome is running and the extension's native messaging
+  host is registered (`~/.config/google-chrome/NativeMessagingHosts/`).
+  How to tell that the extension has actually connected, rather than
+  waiting a fixed few seconds, is the first thing to find out in testing.
+- **A desktop is required.** Chrome needs a screen to open on, so the
+  browser is available only while the user is logged into the desktop
+  (`graphical-session.target`, as for the pop-up). If nobody is logged in,
+  a launch that asked for the browser **fails with a clear sentence**
+  ("Nobody is logged into the desktop on desk, so there's no browser: start
+  without it, or log in first"). It does not quietly start without the
+  browser, because the person asked for it.
+- **Availability is reported** in the inventory, per machine. The phone can
+  then see "browser: available", "not logged into the desktop" or "Claude
+  extension not set up" before asking.
+
+### Needs testing before it is built
+
+- Does `claude --remote-control N --chrome` connect reliably once Chrome is
+  running, and how soon after Chrome starts?
+- What is a dependable readiness signal for the extension?
+- Does Claude Code's own `/chrome` setting interact with the flag?
+  `claude remote-control --help` says sessions started from a project
+  follow the machine's `/chrome` setting.
+- What happens to the connection when Chrome is closed while a session is
+  using it, and when it is opened again?
 
 ## The Claude Code driver
 
@@ -215,9 +282,9 @@ in `Capabilities`, rather than hard-coding the list.
 
 ## Open questions
 
-- **A locked screen.** The pop-up opens behind the lock screen, the same as
-  any other window. Should a locked screen hold the pop-up back until it is
-  unlocked, or does it not matter?
+- **More than one session wanting the browser.** One Chrome serves several
+  sessions through the same extension. Is that fine, or do they get in each
+  other's way?
 - **tmux isn't installed on the first machine** (checked 2026-11-28). The
   install script has to install it or say so.
 - **Taking over a desk session.** A session running at the desk without

@@ -12,7 +12,7 @@ how it reaches a machine and stays healthy there.
 | [02 Architecture](02-architecture.md) | One binary, the poll loop, the process model, the code's layout, where files live | drafting |
 | **What it knows and does** | | |
 | [03 Inventory](03-inventory.md) | Which folders and sessions are reported, where each fact comes from, what never leaves the machine | drafting |
-| [04 Drivers](04-drivers.md) | The driver interface and the Claude Code driver: launch, resume, stop, Remote Control | drafting |
+| [04 Drivers](04-drivers.md) | The driver interface, the shared terminal layer, the Claude Code driver, and companions such as a browser | drafting |
 | **Eumaeus** | | |
 | [05 The eumaeus API](05-eumaeus-api.md) | Our view of the machine-facing contract: enrollment, heartbeat, inventory, requests | drafting |
 | [06 MCP tools](06-mcp-tools.md) | The phone-facing tools we propose eumaeus serve | drafting |

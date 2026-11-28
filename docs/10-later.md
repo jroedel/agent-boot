@@ -24,6 +24,11 @@ than drifted into**. Moving one into scope means updating
 - **Notifications.** Tell the phone when a session is `waiting` for input.
   The Claude app may already do this for Remote Control sessions, so check
   that before building anything.
+- **A browser with nobody logged in.** Chrome on a virtual display (for
+  example Xvfb) would let the browser companion work on a machine nobody is
+  logged into. Whether the Claude extension and its sign-in work there is
+  unknown. Until it is tried, the browser requires a desktop login
+  ([04](04-drivers.md)).
 
 ## Probably never
 

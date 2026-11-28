@@ -101,6 +101,7 @@ app/domain/requestapp/                  turning an eumaeus request into a driver
 business/domain/inventory/inventorybus/ folders + sessions → a snapshot and its hash
 business/domain/driver/                 the Driver interface and the runner (tmux window + scope) all drivers share ([04])
 business/domain/driver/claudecode/      the Claude Code driver
+business/domain/companion/browser/      the browser companion: make sure Chrome is up before an agent that wants it ([04])
 business/sdk/eumaeus/                   the client for /api/agents/v1 ([05])
 foundation/                             no domain words: selfupdate, logger, lockfile, paths, gitinfo, systemd, tmux, web (healthz)
 docs/                                   the reasoning that does not fit in a comment
@@ -156,6 +157,10 @@ allowed_permission_modes = ["manual", "acceptEdits", "plan"]
 default_permission_mode = "manual"
 resumable_max_age = "30d"
 send_titles = true
+
+[companions.browser]
+enabled = true
+browser_command = ["google-chrome"]
 
 [desk]
 popup_on_launch = true                # a window pops up for each session started while logged into the desktop

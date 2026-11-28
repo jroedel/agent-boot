@@ -57,6 +57,7 @@ names and shapes.
   "session_id": null,                      // resume, stop
   "name": "sum-app",                       // optional
   "permission_mode": null,                 // optional
+  "companions": ["browser"],               // optional
   "created_at": "2026-11-28T16:40:00-05:00",
   "expires_at": "2026-11-28T16:45:00-05:00"
 }
