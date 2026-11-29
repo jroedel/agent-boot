@@ -192,3 +192,30 @@ func TestAnOrdinaryScreenIsNoTrustPrompt(t *testing.T) {
 		t.Error("a screen without the question was taken for the prompt")
 	}
 }
+
+func TestTheOpeningPromptComesLastAfterDashDash(t *testing.T) {
+	f := newFixture(t)
+	f.installClaude()
+	d := f.driver(true)
+
+	cmd, err := d.LaunchCommand(driver.LaunchSpec{Folder: "/work/app", Name: "app", PermissionMode: "plan", Prompt: "--help me fix it"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if n := len(cmd.Argv); cmd.Argv[n-2] != "--" || cmd.Argv[n-1] != "--help me fix it" {
+		t.Errorf("argv = %q", cmd.Argv)
+	}
+
+	id := "0b5c1e2a-3f4d-4e6a-9b7c-8d9e0f1a2b3c"
+
+	cmd, _ = d.ResumeCommand(driver.ResumeSpec{SessionID: id, Folder: "/work/app", Name: "app", PermissionMode: "plan", Prompt: "carry on"})
+	if got := strings.Join(cmd.Argv[len(cmd.Argv)-4:], " "); got != "--resume "+id+" -- carry on" {
+		t.Errorf("resume argv ends %q", got)
+	}
+
+	cmd, _ = d.LaunchCommand(driver.LaunchSpec{Folder: "/work/app", Name: "app", PermissionMode: "plan"})
+	if slices.Contains(cmd.Argv, "--") {
+		t.Errorf("no prompt, but argv = %q", cmd.Argv)
+	}
+}

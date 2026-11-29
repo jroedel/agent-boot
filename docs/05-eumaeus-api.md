@@ -107,6 +107,13 @@ the reference once it lands.
 }
 ```
 
+**Proposed, not yet in the contract:** an optional `"prompt"` on a launch
+or resume, the session's first (or next) message, up to 8 KiB, sent only to
+a machine whose driver reports `"opening_prompt": true`
+([eumaeus#343](https://github.com/jroedel/eumaeus/issues/343); [07](07-security.md),
+"An opening prompt"). Until eumaeus accepts it, agent-boot neither sends
+nor expects it.
+
 ### A result
 
 ```json

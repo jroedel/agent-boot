@@ -66,6 +66,7 @@ type LaunchSpec struct {
 	Name           string
 	PermissionMode string
 	Companions     []string // already made ready by the runner
+	Prompt         string   // the opening prompt, already checked; "" for none
 }
 
 // ResumeSpec is a resume the runner has already checked: the session is
@@ -76,6 +77,7 @@ type ResumeSpec struct {
 	Name           string
 	PermissionMode string
 	Companions     []string
+	Prompt         string // the next message, already checked; "" for none
 }
 
 // Command is what to run: an argument list and a directory, never a shell
@@ -125,6 +127,7 @@ type Capabilities struct {
 	PermissionModes []string `json:"permission_modes,omitzero"`
 	CanResume       bool     `json:"can_resume"`
 	Companions      []string `json:"companions,omitzero"` // the companions it can use
+	OpeningPrompt   bool     `json:"opening_prompt"`      // a request from the phone may carry a prompt
 	Problem         string   `json:"problem,omitempty"`   // one sentence, when something is wrong
 }
 

@@ -565,3 +565,67 @@ func TestACompanionThatCantBeHadFailsTheLaunchBeforeItStarts(t *testing.T) {
 		t.Error("a companion the driver can't use was accepted")
 	}
 }
+
+func TestAnOpeningPromptReachesTheDriverAsOneArgument(t *testing.T) {
+	var got string
+
+	drv := &promptDriver{fakeDriver: &fakeDriver{trusted: true, ready: true}, seen: &got}
+	rg := newRig(t, drv.fakeDriver)
+	rg.r.cfg.Drivers["fake"] = Policy{Driver: drv, Title: "Fake", AllowedModes: []string{"manual"}, DefaultMode: "manual"}
+
+	prompt := "fix the flaky test;\n-- and $(nothing) else;  \n"
+
+	if _, err := rg.r.Launch(t.Context(), Launch{Driver: "fake", Folder: rg.folder, Prompt: prompt}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Trailing space dropped, and a space put back after the final ";" so
+	// that tmux doesn't read it as the end of a command.
+	if got != "fix the flaky test;\n-- and $(nothing) else; " {
+		t.Errorf("prompt = %q", got)
+	}
+}
+
+// promptDriver remembers the prompt it was given.
+type promptDriver struct {
+	*fakeDriver
+	seen *string
+}
+
+func (d *promptDriver) LaunchCommand(s driver.LaunchSpec) (driver.Command, error) {
+	*d.seen = s.Prompt
+	return d.fakeDriver.LaunchCommand(s)
+}
+
+func TestOpeningPromptsAreChecked(t *testing.T) {
+	rg := newRig(t, &fakeDriver{trusted: true, ready: true})
+
+	for name, req := range map[string]Launch{
+		"from the phone, not allowed": {Prompt: "go", FromPhone: true},
+		"too long":                    {Prompt: strings.Repeat("x", MaxPromptBytes+1)},
+		"an escape sequence":          {Prompt: "hi \x1b[2J"},
+		"a NUL":                       {Prompt: "a\x00b"},
+		"not UTF-8":                   {Prompt: "\xff\xfe"},
+	} {
+		req.Driver, req.Folder = "fake", rg.folder
+
+		_, err := rg.r.Launch(t.Context(), req)
+		if _, ok := errors.AsType[driver.Refused](err); !ok {
+			t.Errorf("%s: err = %v, want a refusal", name, err)
+		}
+	}
+
+	if rg.term.argv != nil {
+		t.Error("something was started")
+	}
+
+	p := rg.r.cfg.Drivers["fake"]
+	p.AllowOpeningPrompt = true
+	rg.r.cfg.Drivers["fake"] = p
+
+	for _, prompt := range []string{"from the phone, allowed", strings.Repeat("é", MaxPromptBytes/2), "tabs\tand\nnewlines", "   "} {
+		if _, err := rg.r.Launch(t.Context(), Launch{Driver: "fake", Folder: rg.folder, Prompt: prompt, FromPhone: true}); err != nil {
+			t.Errorf("%.20q: %v", prompt, err)
+		}
+	}
+}

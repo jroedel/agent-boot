@@ -48,9 +48,11 @@ type Driver interface {
   the agent's version, whether it is logged in, the permission modes allowed
   on this machine, and whether this driver can resume.
 - `LaunchSpec` holds a folder (already checked to be in the inventory, see
-  [07](07-security.md)), an optional session name, an optional permission
-  mode, and `TrustFolder`, which is set only when I have explicitly said I
-  trust the folder ("Folder trust" below).
+  [07](07-security.md)), a session name, a permission mode, the companions
+  the runner has already made ready, and an optional opening prompt, which
+  becomes the session's first message ([07](07-security.md), "An opening
+  prompt"). Trust is settled by the runner before the driver is asked
+  ("Folder trust" below).
 - `ResumeSpec` holds a session ID and the same optional fields.
 - `Command` is an argument list and a directory, never a shell string
   ([07](07-security.md)).
@@ -372,8 +374,14 @@ The command for a launch of folder `F`, named `N` (default: the folder's
 name):
 
 ```
-claude --remote-control N [--permission-mode M]        (in F)
+claude --remote-control N --permission-mode M --chrome|--no-chrome [-- "<prompt>"]        (in F)
 ```
+
+The opening prompt, when there is one, is Claude Code's positional
+argument, after `--`, so that a prompt beginning with a dash is still a
+prompt. The session is an ordinary interactive one that starts by working
+on it. (Tested 2026-11-28, Claude Code 2.1.332: a prompt beginning with
+`--` and holding a `;` arrived whole, with Remote Control attached.)
 
 `claude --remote-control N` starts an ordinary interactive session that can
 also be driven from the Claude app, under the name `N`. This is the whole
@@ -399,8 +407,10 @@ This is the same command with `--resume <session-id>`, run in the session's
 recorded `cwd`:
 
 ```
-claude --remote-control N --resume <session-id> [--permission-mode M]
+claude --remote-control N --permission-mode M --chrome|--no-chrome --resume <session-id> [-- "<prompt>"]
 ```
+
+A prompt given with a resume is the conversation's next message.
 
 A resume is **refused if the session is running**: two processes on one
 transcript would interleave writes. It is also refused if the session's

@@ -45,6 +45,11 @@ type Config struct {
 	// PermissionModes are the modes this machine allows (docs/04).
 	PermissionModes []string
 
+	// OpeningPrompt reports that a request from the phone may carry an
+	// opening prompt (allow_opening_prompt), so that eumaeus can refuse one
+	// before queueing it for a machine that wouldn't take it.
+	OpeningPrompt bool
+
 	// StartedByAgentBoot says whether agent-boot started a session. Nil
 	// until the runner exists.
 	StartedByAgentBoot func(sessionID string) bool
@@ -94,7 +99,12 @@ type versionCache struct {
 
 // Check reports whether Claude Code is installed and its version.
 func (d *Driver) Check(ctx context.Context) driver.Capabilities {
-	caps := driver.Capabilities{PermissionModes: d.cfg.PermissionModes, CanResume: true, Companions: d.Companions()}
+	caps := driver.Capabilities{
+		PermissionModes: d.cfg.PermissionModes,
+		CanResume:       true,
+		Companions:      d.Companions(),
+		OpeningPrompt:   d.cfg.OpeningPrompt,
+	}
 
 	path, ok := d.claudePath()
 	if !ok {

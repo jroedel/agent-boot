@@ -93,9 +93,9 @@ func usage(w io.Writer) {
   agent-boot uninstall                  remove the service and the program; never the config or state
   agent-boot inventory [--config <path>] the folders and sessions it would report, as JSON
   agent-boot daemon [--config <path>]   the service, as systemd runs it
-  agent-boot launch <folder> [--name <name>] [--mode <mode>] [--browser] [--trust]
+  agent-boot launch <folder> [--name <name>] [--mode <mode>] [--browser] [--prompt <text>] [--trust]
                                         start a session in a listed folder, under Remote Control
-  agent-boot resume <session-id> [--name <name>] [--mode <mode>] [--browser] [--trust]
+  agent-boot resume <session-id> [--name <name>] [--mode <mode>] [--browser] [--prompt <text>] [--trust]
                                         continue a session, in the folder it ran in
   agent-boot stop <session-id or name>  stop a session agent-boot started
   agent-boot attach [name]              show the sessions' terminals in this terminal

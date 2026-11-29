@@ -22,6 +22,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jroedel/agent-boot/business/domain/companion"
 	"github.com/jroedel/agent-boot/business/domain/driver"
@@ -46,6 +48,11 @@ type Policy struct {
 	// AllowTrustFromPhone lets a request from the phone say "I trust this
 	// folder" (docs/04, "Folder trust").
 	AllowTrustFromPhone bool
+
+	// AllowOpeningPrompt lets a request from the phone carry an opening
+	// prompt (docs/07, "An opening prompt"). One typed at the desk is always
+	// allowed.
+	AllowOpeningPrompt bool
 }
 
 // Folder is a folder in the current inventory, with its safety flags.
@@ -160,6 +167,7 @@ type Launch struct {
 	Name           string
 	PermissionMode string
 	Companions     []string
+	Prompt         string // the session's first message; never logged or recorded
 	TrustFolder    bool
 	FromPhone      bool
 }
@@ -171,6 +179,7 @@ type Resume struct {
 	Name           string
 	PermissionMode string
 	Companions     []string
+	Prompt         string // the session's next message; never logged or recorded
 	TrustFolder    bool
 	FromPhone      bool
 }
@@ -200,6 +209,11 @@ func (r *Runner) Launch(ctx context.Context, req Launch) (Result, error) {
 		return Result{}, err
 	}
 
+	prompt, err := r.checkPrompt(p, req.Prompt, req.FromPhone)
+	if err != nil {
+		return Result{}, err
+	}
+
 	if err := r.checkTrust(p, folder, flags, req.TrustFolder, req.FromPhone); err != nil {
 		return Result{}, err
 	}
@@ -208,7 +222,7 @@ func (r *Runner) Launch(ctx context.Context, req Launch) (Result, error) {
 		return Result{}, err
 	}
 
-	cmd, err := p.Driver.LaunchCommand(driver.LaunchSpec{Folder: folder, Name: name, PermissionMode: mode, Companions: req.Companions})
+	cmd, err := p.Driver.LaunchCommand(driver.LaunchSpec{Folder: folder, Name: name, PermissionMode: mode, Companions: req.Companions, Prompt: prompt})
 	if err != nil {
 		return Result{}, err
 	}
@@ -249,6 +263,11 @@ func (r *Runner) Resume(ctx context.Context, req Resume) (Result, error) {
 		return Result{}, err
 	}
 
+	prompt, err := r.checkPrompt(p, req.Prompt, req.FromPhone)
+	if err != nil {
+		return Result{}, err
+	}
+
 	// Trust can be withdrawn after a session starts, or the folder replaced
 	// by a fresh clone, so it is checked again (docs/04, "Folder trust").
 	if err := r.checkTrust(p, folder, nil, req.TrustFolder, req.FromPhone); err != nil {
@@ -259,7 +278,7 @@ func (r *Runner) Resume(ctx context.Context, req Resume) (Result, error) {
 		return Result{}, err
 	}
 
-	cmd, err := p.Driver.ResumeCommand(driver.ResumeSpec{SessionID: s.ID, Folder: folder, Name: name, PermissionMode: mode, Companions: req.Companions})
+	cmd, err := p.Driver.ResumeCommand(driver.ResumeSpec{SessionID: s.ID, Folder: folder, Name: name, PermissionMode: mode, Companions: req.Companions, Prompt: prompt})
 	if err != nil {
 		return Result{}, err
 	}
@@ -470,6 +489,45 @@ func defaultName(base string) string {
 	}
 
 	return name
+}
+
+// MaxPromptBytes caps an opening prompt: room for a paragraph of
+// instructions or a pasted error, and far inside what tmux carries in one
+// command (its messages are 16 KiB).
+const MaxPromptBytes = 8 << 10
+
+// checkPrompt settles an opening prompt (docs/07, "An opening prompt"): one
+// from the phone needs the machine's leave, and any prompt must be text, at
+// most MaxPromptBytes, with no control characters but newlines and tabs.
+//
+// Trailing space is dropped, and a prompt ending in ";" gets one space back:
+// tmux reads an argument ending in ";" as the end of its command, even
+// after "--", and the space changes nothing for the agent.
+func (r *Runner) checkPrompt(p Policy, prompt string, fromPhone bool) (string, error) {
+	prompt = strings.TrimRightFunc(prompt, unicode.IsSpace)
+	if prompt == "" {
+		return "", nil
+	}
+
+	if fromPhone && !p.AllowOpeningPrompt {
+		return "", driver.Refusef("%s doesn't take an opening prompt from the phone: start without one, and type it in the Claude app.", r.cfg.Machine)
+	}
+
+	if len(prompt) > MaxPromptBytes {
+		return "", driver.Refusef("The opening prompt is %d KiB; at most %d KiB is taken.", (len(prompt)+1023)/1024, MaxPromptBytes>>10)
+	}
+
+	if !utf8.ValidString(prompt) || strings.ContainsFunc(prompt, func(c rune) bool {
+		return unicode.IsControl(c) && c != '\n' && c != '\t'
+	}) {
+		return "", driver.Refusef("The opening prompt may hold text, newlines and tabs, and nothing else.")
+	}
+
+	if strings.HasSuffix(prompt, ";") {
+		prompt += " "
+	}
+
+	return prompt, nil
 }
 
 // ensureCompanions makes sure every companion the request asked for is one
