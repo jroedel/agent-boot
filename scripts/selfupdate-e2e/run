@@ -89,6 +89,9 @@ CASES=(
   "dev-build|none|next|nothing-to-do|CURRENT_KIND=dev CURRENT_VERSION=dev"
   "not-writable|none|next|not-writable|INSTALL_DIR=/opt/agent-boot INSTALL_OWNER=root"
 
+  # -- A release downloaded and run as it is: it installs itself.
+  "first-run|none|next|first-run|CURRENT_KIND=next CURRENT_VERSION=$NEXT_VERSION"
+
   # -- The daemon, as systemd runs it: it checks, installs, exits 75, and
   #    comes back as the new version.
   "daemon-restart|none|next|daemon-updated|"

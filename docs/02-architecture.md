@@ -23,6 +23,9 @@ until agent-boot asks for it.
 ## Commands
 
 ```
+agent-boot                   a downloaded release, run: installs itself (08)
+agent-boot install           install or reinstall the program, its config and its service
+agent-boot uninstall         remove the service and the program; never the config or state
 agent-boot daemon            the service: the poll loop, run by systemd (--config for development)
 agent-boot enroll <code>     trade a one-time enrollment code for this machine's token
 agent-boot status            this machine's view of itself: version, enrolled?, last contact, sessions

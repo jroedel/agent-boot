@@ -5,6 +5,9 @@
 // person at the machine and for development (docs/02-architecture.md,
 // "Commands"):
 //
+//	agent-boot                            a downloaded release, run: installs itself
+//	agent-boot install [--roots <dirs>]   install (or reinstall) the program, its config and its service
+//	agent-boot uninstall                  remove the service and the program; never the config or state
 //	agent-boot daemon [--config <path>]   the service
 //	agent-boot version                    version, system, Go, and the update key's fingerprint
 //	agent-boot update [--check|--forget]  install a newer release now, or only say whether there is one
@@ -38,11 +41,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if len(args) == 0 {
+		// A downloaded release, run as it is, installs itself, as
+		// reconcile-checks does (docs/08, "Installing").
+		if shouldSelfInstall() {
+			return installCommand(nil, os.Stdin, stdout, stderr)
+		}
+
 		usage(stderr)
+
 		return 2
 	}
 
 	switch args[0] {
+	case "install":
+		return installCommand(args[1:], os.Stdin, stdout, stderr)
+	case "uninstall":
+		return uninstallCommand(stdout, stderr)
 	case "daemon":
 		return daemonCommand(args[1:], stderr)
 	case "update":
@@ -60,6 +74,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 func usage(w io.Writer) {
 	fmt.Fprint(w, `usage:
+  agent-boot install [--roots <dirs>]   install the program, its config and its service (safe to run again)
+  agent-boot uninstall                  remove the service and the program; never the config or state
   agent-boot daemon [--config <path>]   the service, as systemd runs it
   agent-boot version                    version, system, Go, and the update key's fingerprint
   agent-boot update [--check|--forget]  install a newer release now, or only say whether there is one

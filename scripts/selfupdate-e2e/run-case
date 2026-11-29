@@ -7,7 +7,7 @@
 #   CURRENT_VERSION  what is installed to begin with
 #   NEXT_VERSION     what the release offers
 #   EXPECT           updated | refused | no-key | nothing-to-do | not-writable
-#                    | daemon-updated | daemon-rolled-back
+#                    | daemon-updated | daemon-rolled-back | first-run
 #   INSTALL_DIR      where the program is installed (default: the user's own)
 #   INSTALL_OWNER    who owns that folder (default: the user)
 #
@@ -73,6 +73,49 @@ supervise() { # max-starts stay-seconds
 }
 
 show_log() { grep -E '^start|gave up|update|version|probation|went back|refus|installed' "$LOG" | sed 's/^/      log | /' | tail -"${1:-20}"; }
+
+# ---------------------------------------------------------------------------
+# The first run: a release downloaded and run as it is, with no arguments and
+# no config, as a person runs it. It installs itself where it can replace
+# itself, writes a config whose roots are the suggested folders that exist,
+# and, with no systemd user manager in this container, says how to start it.
+# ---------------------------------------------------------------------------
+
+if [ "$EXPECT" = first-run ]; then
+  rm -f "$EXE"
+  rm -rf "$(dirname "$CONFIG")"
+  as_person mkdir -p "$HOME_DIR/Downloads"
+  download="$HOME_DIR/Downloads/agent-boot-linux-amd64"
+  install -m 0755 -o "$PERSON" /in/current "$download"
+
+  out=$(as_person "$download" </dev/null 2>&1)
+  status=$?
+  while IFS= read -r line; do printf '      | %s\n' "$line"; done <<<"$out"
+
+  [ "$status" -eq 0 ] && good "the download ran and exited 0" || bad "the download exited $status"
+
+  [[ "$(installed)" == *" $CURRENT_VERSION "* ]] && good "the program is at $EXE, $CURRENT_VERSION" \
+                                                || bad "nothing runnable at $EXE"
+
+  real="$HOME_DIR/.config/agent-boot/config.toml"
+  grep -q '^roots *= *\["~/projects"\]' "$real" 2>/dev/null && good "the config's roots are the folder that exists, ~/projects" \
+                                                          || bad "the config's roots: $(grep '^roots' "$real" 2>/dev/null)"
+  [ "$(stat -c %a "$real" 2>/dev/null)" = 600 ] && good "the config is the user's alone (0600)" || bad "config mode $(stat -c %a "$real" 2>/dev/null)"
+
+  grep -q "no systemd user manager" <<<"$out" && good "it said there is no service manager here, and how to start it" \
+                                              || bad "it didn't say why no service was installed"
+
+  # The installed program, with the config it wrote, starts and gets ready.
+  timeout 5 runuser -u "$PERSON" -- env HOME="$HOME_DIR" "$EXE" daemon >/tmp/daemon.log 2>&1
+  grep -q "msg=ready" /tmp/daemon.log && good "and it starts with that config" \
+                                      || bad "it doesn't start: $(tail -2 /tmp/daemon.log)"
+
+  # Run again, it is safe: the config is kept.
+  again=$(as_person "$EXE" install </dev/null 2>&1)
+  grep -q "Keeping the config" <<<"$again" && good "install again keeps the config" || bad "install again: $again"
+
+  exit "$fail"
+fi
 
 # ---------------------------------------------------------------------------
 # The daemon, as systemd runs it: it checks, installs, exits 75, and comes
