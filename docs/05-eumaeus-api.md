@@ -1,21 +1,53 @@
 # 05: The eumaeus API
 
 **Eumaeus is the source of truth for this API.** This document is
-agent-boot's view of it. Before eumaeus has decided anything, that view is a
-**proposal**, filed as
+agent-boot's view of it. It was proposed in
 [eumaeus#335](https://github.com/jroedel/eumaeus/issues/335)
-([text](proposals/eumaeus-issue.md)). Once eumaeus has decided, this
-document records what it decided, and the client follows. When this
-document and eumaeus disagree, eumaeus is right and this document is
-corrected.
+([text](proposals/eumaeus-issue.md)), and **eumaeus accepted it on
+2026-11-29**, under the name **Workbench**, with the changes recorded below.
+When this document and eumaeus disagree, eumaeus is right and this document
+is corrected.
 
-When eumaeus publishes its OpenAPI contract for these routes, a copy is
-vendored here, with the commit it came from, and the client's tests run
-against it. sion-backup does the same for the backup fleet API.
+## What eumaeus decided (eumaeus#335, 2026-11-29)
 
-How we imagine eumaeus could build its side (a server-keyed vault, the code
-layout, cheap polls, the tools) is in
-[proposals/eumaeus-design.md](proposals/eumaeus-design.md).
+- **Names.** The function is *Workbench*: vault `workbench`, REST
+  `/api/workbench/v1`, MCP tools `workbench_*` ([06](06-mcp-tools.md)),
+  owner page `/workbench/`. The code lives in its own app, `workbenchapp`.
+- **The vault.** A third server-keyed vault, as argued in
+  [the design](proposals/eumaeus-design.md) §1, but sealed under the
+  existing `server.key` rather than a key of its own. That makes no
+  difference to the API.
+- **The API is accepted as drawn**: claim, `machines/me` with ETag and no
+  cadence field, inventory PUT, request poll with ETag, single-use claim
+  (409), result. The specifics:
+  - **Request ids are ULIDs.** The client treats them as opaque strings.
+  - **Requests expire after 5 minutes**, worked out when read. A claimed
+    request with no result after a few minutes reads as failed ("the
+    computer stopped answering").
+  - **`last_seen_at` is written at most once a minute.** A 5-second poll is
+    a read-only unit, answered 304.
+  - **The inventory is capped at 256 KiB.** A larger body gets **413**.
+    Eumaeus validates it and keeps its own form of it. **Fields it doesn't
+    know are ignored, not refused**, so agent-boot may add fields ahead of
+    eumaeus.
+  - **Finished requests are kept 7 days.**
+  - **Computers are retired, not revoked.** A retired computer's token gets
+    401, which is final. Its name can be enrolled again with a new code.
+- **Nothing is queued for a computer not seen in the last 2 minutes.** The
+  request poll every 5 seconds keeps agent-boot well inside that.
+- **Eumaeus's owner page can start, resume and stop sessions too**,
+  queueing the same requests the tools do. So a request's `created_by` may
+  be a credential label or "Workbench page". To agent-boot, a request is a
+  request.
+- **There is no long-poll.**
+- **The contract** will be `docs/openapi-workbench.yaml` in eumaeus, checked
+  there by `make api-check` and a route-diff test. It lands before any code.
+  agent-boot vendors it then, and the client's tests run against it.
+
+Eumaeus's order of work: the decision doc and the contract; the vault, the
+store and the machine API; the pages (enroll, list, retire); the MCP tools;
+starting sessions from the page. Until each piece lands, agent-boot builds
+against a fake that follows this document.
 
 ## Why it looks like the backup fleet API
 
@@ -37,22 +69,22 @@ about how eumaeus authenticates machines or is polled by them:
   `docs/fleet-admin-decisions.md`; `poll_after_seconds` was withdrawn in
   eumaeus#174). The server owes an answer that is "correct, cheap and atomic
   whenever it is asked for", and agent-boot chooses when to ask.
-- **A revoked token gets 401**, which is terminal: the client stops and says
-  so.
+- **A retired computer's token gets 401**, which is terminal: the client
+  stops and says so.
 - **Errors** are `{"error": "<one sentence>", "field": "<optional>"}`.
 - **Timestamps** are RFC 3339 with an offset.
 
-## The routes we propose
+## The routes
 
-All routes are under `/api/dispatch/v1`, a working name that avoids
-"agent", which eumaeus already uses for sion-backup's release page.
-Eumaeus decides the real prefix, names and shapes.
+All routes are under `/api/workbench/v1`. This table is our reading of what
+eumaeus accepted. The vendored `openapi-workbench.yaml` will replace it as
+the reference once it lands.
 
 | Route | Auth | What it does |
 |---|---|---|
 | `POST /enrollments/claim` | none (single-use code, rate limited) | Trades an enrollment code for `{machine_id, token}`. Repeat claims get 409. |
 | `GET /machines/me` | machine token | Heartbeat. Returns machine name, `api.serves`, and `pending_requests` (a count). Supports ETag/304. |
-| `PUT /machines/me/inventory` | machine token | Replaces this machine's inventory ([03](03-inventory.md)) with the body. Idempotent. |
+| `PUT /machines/me/inventory` | machine token | Replaces this machine's inventory ([03](03-inventory.md)) with the body. Idempotent. At most 256 KiB (413 above). Unknown fields are ignored. |
 | `GET /machines/me/requests` | machine token | Requests queued for this machine, not yet claimed and not expired. Supports ETag/304, so an empty answer costs almost nothing. |
 | `POST /machines/me/requests/{id}/claim` | machine token | Claims a request. Single-use: a second claim, or a claim after the request expired, gets 409. |
 | `POST /machines/me/requests/{id}/result` | machine token | Reports `succeeded` or `failed`, with the result or the one-sentence error. |
@@ -61,7 +93,7 @@ Eumaeus decides the real prefix, names and shapes.
 
 ```json
 {
-  "id": "req_…",
+  "id": "01JD…",               // a ULID; opaque
   "kind": "launch",            // launch | resume | stop
   "driver": "claude-code",
   "folder": "/opt/projects/sum-app",       // launch
@@ -105,60 +137,51 @@ phone can ask me and send the launch again with `trust_folder: true`
 ```
 queued ──claim──▶ claimed ──result──▶ succeeded | failed
    │                  │
-   └── expires_at ──▶ expired      (eumaeus marks it; a machine never claims an expired request)
-                      └── no result within a few minutes of claim ▶ failed ("the machine stopped answering")
+   └── expires_at ──▶ expired      (5 minutes; a machine never claims an expired request)
+                      └── no result within a few minutes of claim ▶ failed ("the computer stopped answering")
 ```
 
-**A request expires.** A launch asked for at 9:00 from a phone must not fire
-at 14:00 because the laptop happened to wake up. We propose a short default
-of about five minutes. A machine that comes back after that finds nothing to
-do, and the phone was already told "the machine didn't pick it up".
+**A request expires** after 5 minutes. A launch asked for at 9:00 from a
+phone must not fire at 14:00 because the laptop happened to wake up. A
+machine that comes back after that finds nothing to do, and the phone was
+already told "the computer didn't pick it up".
 
-**The phone polls the request, not the machine.** `agents_get_request`
-([06](06-mcp-tools.md)) reads the request's state from eumaeus, so the phone
-never waits on a connection to the machine.
+**The phone asks eumaeus, not the machine.** `workbench_get_request`
+([06](06-mcp-tools.md)) waits on eumaeus for up to 20 seconds for the
+request to finish, so the phone never waits on a connection to the machine.
 
 ## How fast a phone request is picked up
 
 Someone holding a phone and waiting for "started" can't wait minutes. So
 **agent-boot asks `GET …/requests` about every 5 seconds**, and the
 heartbeat and inventory at their own slower pace ([02](02-architecture.md)).
-The cadence is ours to choose (eumaeus's Decision 27), and the design
-proposal shows why it stays cheap for eumaeus:
+The cadence is ours to choose (eumaeus's Decision 27), and it stays cheap
+there:
 - each poll is one short, read-only unit, answered with 304 when nothing
   changed;
-- `last_seen_at` is written at most about once a minute.
+- `last_seen_at` is written at most once a minute.
 
-Pickup then takes at most about 5 seconds.
-
-**Long-poll is not requested.** In eumaeus, every unit of work holds an
-exclusive lock on its vault, and waiting inside one is refused by design. A
-safe long-poll would need new machinery there. The design proposal records
-its shape in case 5-second polling ever proves too slow, and doesn't ask
-for it. If eumaeus ever lists a long-poll route in `api.serves`, the client
-can use it.
+Pickup then takes at most about 5 seconds. Eumaeus decided against
+long-poll.
 
 ## Errors and backoff
 
 | Response | Client does |
 |---|---|
-| 401 | Stops polling. Logs and reports "this machine's token was revoked; enroll again". The unit stays up so `status` can say why. |
+| 401 | Stops polling. Logs and reports "this computer was retired on eumaeus; enroll it again with a new code". The unit stays up so `status` can say why. |
+| 413 on inventory | Logs it as a bug (the inventory outgrew 256 KiB) and keeps polling for requests. The cap in [03](03-inventory.md) should keep this from happening. |
 | 403, 404 on a route `api.serves` lists | Logs as a contract mismatch; retries at its normal pace |
 | 409 on claim | Another claim won or the request expired; drops it silently |
 | 429, 5xx, network | Exponential backoff with jitter, capped at 5 minutes. Resumes the normal pace on the first success. |
 
 ## Open questions
 
-These are for eumaeus to answer:
+All the questions this document put to eumaeus are answered above. What is
+left is ours:
 
-- **Which vault holds machines, inventories and requests?** It can't be
-  `home`: the phone's OAuth token carries only that key, a machine token
-  carries none, and `home` is only opened per request. We propose a third
-  server-keyed vault, and argue for it in
-  [proposals/eumaeus-design.md](proposals/eumaeus-design.md), §1.
-- Should enrollment reuse the `/fleet` page and code format, or get its own?
-- What request expiry is right?
+- When `openapi-workbench.yaml` lands, does anything in it differ from this
+  reading? If so, the vendored file wins and this document is corrected.
 
 **MCP results are text.** Every eumaeus tool returns readable text
-(`mcp.Done`), not JSON. The fields in [06](06-mcp-tools.md) describe what
-that text says.
+(`mcp.Done`): the answer on the first line, and the session URL on its own
+last line. The fields in [06](06-mcp-tools.md) describe what that text says.

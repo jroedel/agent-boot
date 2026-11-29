@@ -1,23 +1,36 @@
 # 06: MCP tools
 
-These are the tools we propose eumaeus serve on `/mcp`, so the Claude app on
-a phone can see the machines and start, resume or stop sessions. **Eumaeus
-decides** whether and how they exist ([05](05-eumaeus-api.md)). This is the
-proposal, with the reason for each tool.
+These are the tools eumaeus serves on `/mcp`, so the Claude app on a phone
+can see the machines and start, resume or stop sessions. **Eumaeus
+decides** how they behave ([05](05-eumaeus-api.md)). We proposed them in
+eumaeus#335, and eumaeus accepted all seven on 2026-11-29 under the
+*Workbench* name, in their own app (`workbenchapp`). This document keeps the
+reason for each tool, and records how eumaeus decided it behaves.
 
 They follow eumaeus's conventions:
-- names are `<app>_<verb>`, here with the prefix `agents_`;
+- names are `<function>_<verb>`, here `workbench_`;
 - every tool declares whether it writes, and eumaeus checks that per tool;
-- arguments and results are flat JSON;
-- times are RFC 3339 with an offset;
+- **results are `mcp.Done` text**, not JSON: the answer on the first line,
+  and the session URL on its own last line. The fields below say what the
+  text carries;
 - errors are one sentence saying what to do.
+
+**Decided by eumaeus, across all the tools:**
+- **Owner only.** Staff who hold OAuth access for messaging get a refusal.
+- **`machine` is optional** when exactly one online computer has a folder
+  by that name. Folders match by exact name, then by a unique substring.
+  If more than one matches, the tool lists the candidates and queues
+  nothing.
+- **Nothing is queued for a computer not seen in the last 2 minutes.** The
+  tool says when it was last seen, and names another online computer with
+  the same folder if there is one.
 
 **Seven tools: four read and three write.** Each is there because a story in
 [01](01-overview.md) needs it. The table at the end maps stories to tools.
 
 ## Read tools
 
-### `agents_list_machines`
+### `workbench_list_machines`
 
 > Which of my machines run agent-boot, and are they up?
 
@@ -36,7 +49,7 @@ They follow eumaeus's conventions:
 It answers "is the laptop even on?" and gives the machine names that the
 other tools take.
 
-### `agents_list_folders`
+### `workbench_list_folders`
 
 > What could I start an agent in?
 
@@ -53,7 +66,7 @@ Folders are sorted by activity because "the thing I was working on" is
 almost always near the top. `query` is there because the phone user will say
 "sum-app", not a full path.
 
-### `agents_list_sessions`
+### `workbench_list_sessions`
 
 > What's running, and what could I pick up again?
 
@@ -74,7 +87,7 @@ One tool covers both running and resumable sessions, because the phone user
 thinks of "my sessions", not of two lists. `started_by_agent_boot` tells the
 phone which sessions it can stop.
 
-### `agents_get_request`
+### `workbench_get_request`
 
 > Did it start?
 
@@ -87,23 +100,27 @@ phone which sessions it can stop.
     and its `name`;
   - on failure, the one-sentence `error`. Failures the phone can act on
     also carry a `code`. For `folder_not_trusted`, that comes with the
-    folder's `flags`, so the phone can ask "do you trust it?".
+    folder's `flags`, which eumaeus words as consequences ("Claude will be
+    able to read .env"), so the phone can ask "do you trust it?".
 
-Write tools return as soon as the request is queued, and this tool follows
-it. That way no tool call has to wait seconds on a machine, and the MCP
-transport stays stateless.
+**It waits up to 20 seconds** for the request to finish before answering
+(eumaeus's decision). In the usual case the phone makes two calls, the write
+and this, and gets one answer. Write tools return at once, because a write
+that timed out would leave the model unsure whether it queued, and it might
+ask again. A read is safe to repeat.
 
 ## Write tools
 
 All three return `{request_id, state: "queued", expires_at}` at once.
 
-### `agents_launch_session`
+### `workbench_launch_session`
 
 > Start Claude in this folder.
 
 - **Arguments:**
-  - `machine`;
-  - `folder` (a path or name from `agents_list_folders`);
+  - `machine` (optional when the folder name is unique among online
+    computers);
+  - `folder` (a path or name from `workbench_list_folders`);
   - `driver` (default `claude-code`);
   - `name` (optional; the Remote Control session name, defaulting to the
     folder's name);
@@ -120,7 +137,7 @@ All three return `{request_id, state: "queued", expires_at}` at once.
   from the machine. The machine checks everything again regardless
   ([07](07-security.md)).
 
-### `agents_resume_session`
+### `workbench_resume_session`
 
 > Pick up that session again.
 
@@ -131,7 +148,7 @@ All three return `{request_id, state: "queued", expires_at}` at once.
 - Trust is checked again on every resume, because it can change after a
   session starts ([04](04-drivers.md), "Folder trust").
 
-### `agents_stop_session`
+### `workbench_stop_session`
 
 > Stop the one I started.
 
@@ -143,31 +160,29 @@ All three return `{request_id, state: "queued", expires_at}` at once.
 
 | Story ([01](01-overview.md)) | Tools |
 |---|---|
-| 1. What can I work on? | `agents_list_folders` |
-| 2. Start Claude in sum-app | `agents_launch_session` → `agents_get_request` |
-| 3. What's running? | `agents_list_sessions state=running` |
-| 4. Pick up yesterday's session | `agents_list_sessions state=resumable` → `agents_resume_session` → `agents_get_request` |
-| 5. Stop the one I started | `agents_list_sessions` → `agents_stop_session` → `agents_get_request` |
-| 6. Is the laptop on? | `agents_list_machines` |
-| 7. Start Claude with a browser | `agents_launch_session companions=["browser"]` → `agents_get_request` |
+| 1. What can I work on? | `workbench_list_folders` |
+| 2. Start Claude in sum-app | `workbench_launch_session` → `workbench_get_request` |
+| 3. What's running? | `workbench_list_sessions state=running` |
+| 4. Pick up yesterday's session | `workbench_list_sessions state=resumable` → `workbench_resume_session` → `workbench_get_request` |
+| 5. Stop the one I started | `workbench_list_sessions` → `workbench_stop_session` → `workbench_get_request` |
+| 6. Is the laptop on? | `workbench_list_machines` |
+| 7. Start Claude with a browser | `workbench_launch_session companions=["browser"]` → `workbench_get_request` |
 | 8. At the desk | none: it happens on the machine (`agent-boot attach`) |
-| 9. A folder Claude hasn't worked in | `agents_launch_session` → `agents_get_request` (fails: `folder_not_trusted` and flags) → I say I trust it → `agents_launch_session trust_folder=true` → `agents_get_request` |
+| 9. A folder Claude hasn't worked in | `workbench_launch_session` → `workbench_get_request` (fails: `folder_not_trusted` and flags) → I say I trust it → `workbench_launch_session trust_folder=true` → `workbench_get_request` |
 
 ## Considered and left out
 
 | Tool | Why not, for now |
 |---|---|
-| `agents_refresh_inventory` | The inventory is sent on every change and at least every 15 minutes, and again after every request. A forced rescan would save minutes at most. It can be added as a fourth request kind if that proves wrong. |
-| `agents_rename_session` | Not part of bringing an agent online. A name can be given at launch. |
-| `agents_send_prompt`, `agents_read_transcript` | That is relaying the conversation, which Remote Control does. It is a non-goal ([01](01-overview.md)). |
-| `agents_list_drivers` | Folded into `agents_list_machines`. |
-| `agents_cancel_request` | Requests expire within minutes. Cancelling a launch already in flight would race the machine. Stop the session instead. |
+| `workbench_refresh_inventory` | The inventory is sent on every change and at least every 15 minutes, and again after every request. A forced rescan would save minutes at most. It can be added as a fourth request kind if that proves wrong. |
+| `workbench_rename_session` | Not part of bringing an agent online. A name can be given at launch. |
+| `workbench_send_prompt`, `workbench_read_transcript` | That is relaying the conversation, which Remote Control does. It is a non-goal ([01](01-overview.md)). |
+| `workbench_list_drivers` | Folded into `workbench_list_machines`. |
+| `workbench_cancel_request` | Requests expire within minutes. Cancelling a launch already in flight would race the machine. Stop the session instead. |
 
 ## Open questions
 
-- Should `agents_launch_session` wait a few seconds for the result before
-  returning, so the common case needs one call? This trades eumaeus holding
-  an MCP call open against the phone making a second call.
-- Should `machine` be optional when only one machine is enrolled?
-- Does eumaeus want these tools in their own app (`agentsapp`) or in an
-  existing one?
+All three questions this document asked were answered by eumaeus:
+- the launch tool doesn't wait, `workbench_get_request` does (20 s);
+- `machine` is optional when the folder is unambiguous;
+- the tools live in their own app, `workbenchapp`.

@@ -1,5 +1,11 @@
 # Draft: issue for jroedel/eumaeus
 
+> **Accepted, with changes (eumaeus#335, 2026-11-29).** Eumaeus will build
+> this as *Workbench*: `/api/workbench/v1`, `workbench_*` tools, vault
+> `workbench` sealed under `server.key`. What it decided is recorded in
+> [docs/05](../05-eumaeus-api.md) and [docs/06](../06-mcp-tools.md). This
+> file is kept as it was proposed, with its old names.
+
 > **The text of the issue as filed on `jroedel/eumaeus`**, as
 > [eumaeus#335](https://github.com/jroedel/eumaeus/issues/335) on 2026-11-28,
 > with links pinned to commit `75c7d6b`. Kept here as a record. Eumaeus's answers go in [docs/05](../05-eumaeus-api.md).

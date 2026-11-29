@@ -1,5 +1,11 @@
 # A proposed design for eumaeus's side of agent-boot
 
+> **Accepted, with changes (eumaeus#335, 2026-11-29).** Eumaeus will build
+> this as *Workbench*: `/api/workbench/v1`, `workbench_*` tools, vault
+> `workbench` sealed under `server.key`. What it decided is recorded in
+> [docs/05](../05-eumaeus-api.md) and [docs/06](../06-mcp-tools.md). This
+> file is kept as it was proposed, with its old names.
+
 > **A proposal, not a spec.** Eumaeus owns its API and its code. This is
 > how we imagine the server half could be built, written in eumaeus's own
 > vocabulary and built from patterns it already has, so that it is cheap to

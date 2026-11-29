@@ -14,8 +14,8 @@ how it reaches a machine and stays healthy there.
 | [03 Inventory](03-inventory.md) | Which folders and sessions are reported, where each fact comes from, what never leaves the machine | drafting |
 | [04 Drivers](04-drivers.md) | The driver interface, the shared terminal layer, the Claude Code driver, and companions such as a browser | drafting |
 | **Eumaeus** | | |
-| [05 The eumaeus API](05-eumaeus-api.md) | Our view of the machine-facing contract: enrollment, heartbeat, inventory, requests | drafting |
-| [06 MCP tools](06-mcp-tools.md) | The phone-facing tools we propose eumaeus serve | drafting |
+| [05 The eumaeus API](05-eumaeus-api.md) | The machine-facing contract eumaeus accepted (Workbench): enrollment, heartbeat, inventory, requests | agreed with eumaeus |
+| [06 MCP tools](06-mcp-tools.md) | The `workbench_*` tools on eumaeus, and how eumaeus decided they behave | agreed with eumaeus |
 | [07 Security](07-security.md) | Who can make this machine do what, and how it is limited locally | drafting |
 | **Delivery** | | |
 | [08 Install, update and releases](08-install-update-and-releases.md) | The systemd user unit, enrollment, push to deploy, self-update and rollback | drafting |
@@ -23,7 +23,7 @@ how it reaches a machine and stays healthy there.
 | **Later** | | |
 | [10 Later](10-later.md) | Ideas that were considered and kept out, so scope doesn't creep | outline |
 | **Proposals** | | |
-| [Eumaeus design](proposals/eumaeus-design.md) | How we imagine eumaeus could build its side: a server-keyed vault, code layout, cheap polls, the tools | proposal |
+| [Eumaeus design](proposals/eumaeus-design.md) | How we imagined eumaeus could build its side; accepted with changes | accepted |
 | [Eumaeus issue](proposals/eumaeus-issue.md) | The text of the issue filed on `jroedel/eumaeus` | filed |
 
 Status is one of **outline** (headings and what is known), **drafting**
