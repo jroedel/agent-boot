@@ -18,7 +18,8 @@ to [`docs/10-later.md`](docs/10-later.md), not into the code.
 
 **What eumaeus serves is decided in eumaeus.**
 [`docs/05-eumaeus-api.md`](docs/05-eumaeus-api.md) is this program's view of
-that contract. Eumaeus is right when the two differ, and this repository
+that contract, proposed in
+[eumaeus#335](https://github.com/jroedel/eumaeus/issues/335). Eumaeus is right when the two differ, and this repository
 changes to match. Eumaeus is changed in its own repository, through its own
 issues and pull requests, never as a side effect of a task here.
 

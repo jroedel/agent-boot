@@ -2,8 +2,9 @@
 
 **Eumaeus is the source of truth for this API.** This document is
 agent-boot's view of it. Before eumaeus has decided anything, that view is a
-**proposal**, filed as an issue on `jroedel/eumaeus`
-([draft](proposals/eumaeus-issue.md)). Once eumaeus has decided, this
+**proposal**, filed as
+[eumaeus#335](https://github.com/jroedel/eumaeus/issues/335)
+([text](proposals/eumaeus-issue.md)). Once eumaeus has decided, this
 document records what it decided, and the client follows. When this
 document and eumaeus disagree, eumaeus is right and this document is
 corrected.

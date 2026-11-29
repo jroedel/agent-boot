@@ -1,7 +1,8 @@
 # Draft: issue for jroedel/eumaeus
 
-> **The text of the issue as filed on `jroedel/eumaeus`.** Kept here as a
-> record. Eumaeus's answers go in [docs/05](../05-eumaeus-api.md).
+> **The text of the issue as filed on `jroedel/eumaeus`**, as
+> [eumaeus#335](https://github.com/jroedel/eumaeus/issues/335) on 2026-11-28,
+> with links pinned to commit `75c7d6b`. Kept here as a record. Eumaeus's answers go in [docs/05](../05-eumaeus-api.md).
 
 ---
 
