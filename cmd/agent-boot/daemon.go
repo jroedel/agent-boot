@@ -121,12 +121,15 @@ func daemon(ctx context.Context, configPath string, firstCheck time.Duration, st
 
 	go func() { errs <- web.Serve(serveCtx, log, shutdownGrace, ln, mux) }()
 
-	// Probation passes once this version has read its config and answered
-	// its own /healthz (docs/08). Later milestones add the first inventory
-	// scan and the first eumaeus heartbeat.
+	// Probation passes once this version has read its config, answered its
+	// own /healthz, and finished a first inventory scan (docs/08). A later
+	// milestone adds the first eumaeus heartbeat.
 	if err := selfCheck(ctx, addr); err != nil {
 		return fmt.Errorf("answering /healthz: %w", err)
 	}
+
+	inv := &scanner{cfg: scanConfig(cfg), log: log}
+	inv.scan(ctx)
 
 	if u != nil {
 		u.Passed()
@@ -137,6 +140,9 @@ func daemon(ctx context.Context, configPath string, firstCheck time.Duration, st
 	updates := time.NewTimer(firstCheck)
 	defer updates.Stop()
 
+	scans := time.NewTicker(scanEvery)
+	defer scans.Stop()
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -144,6 +150,8 @@ func daemon(ctx context.Context, configPath string, firstCheck time.Duration, st
 			return <-errs
 		case err := <-errs:
 			return err
+		case <-scans.C:
+			inv.scan(ctx)
 		case <-updates.C:
 			if checkForUpdate(ctx, log, u) {
 				stopServing()

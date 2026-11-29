@@ -38,9 +38,10 @@ Nothing else counts. There is no "has a `go.mod`" or "has a
   otherwise be skipped.
 - It never follows symlinks out of a root.
 
-The search runs at start, then every few minutes, and after every request.
-On sixty repositories it is cheap: one `stat` per directory, plus
-`git log -1` for each repository found.
+The search runs at start, then every five minutes, and after every request.
+It is cheap. On the first machine (38 folders, 41 sessions), a scan takes
+under two seconds and makes a 35 KB snapshot: one `stat` per directory,
+plus one `git log -1` for each repository found.
 
 ### What is reported per folder
 
@@ -102,16 +103,18 @@ exactly one package's tests, loudly.
 
 ### Running
 
-The first source is `claude agents --json`, which works without a terminal.
-For each active session it gives `sessionId`, `cwd`, `name`, `kind`
-(interactive or background), `startedAt`, and a status or state.
+The source is `~/.claude/sessions/<pid>.json`, which every running session
+keeps up to date. It holds `status` (idle, busy or waiting), `startedAt`,
+`updatedAt`, `cwd`, and whether Remote Control is attached
+(`bridgeSessionId`). Before trusting a file, agent-boot checks that its
+`pid` is alive and that `procStart` matches field 22 of `/proc/<pid>/stat`,
+the process's start time, so a PID reused after a crash or a reboot isn't
+reported as a session. The title and branch come from the session's
+transcript.
 
-The fallback is `~/.claude/sessions/<pid>.json`, used when the CLI call
-fails or is missing fields. It holds `status` (idle, busy or waiting),
-`startedAt`, `updatedAt`, `cwd`, `name`, and whether Remote Control is
-attached (`bridgeSessionId`). Before trusting a file, agent-boot checks that
-its `pid` is alive and that `procStart` matches, so a PID reused after a
-reboot isn't reported as a session.
+`claude agents --json` was the first idea and was left out when it was
+built. It carries neither the status nor Remote Control, and calling it
+starts a Node process on every scan; the files carry both and cost a read.
 
 ### Resumable
 
@@ -186,6 +189,7 @@ know, so new fields can be sent before eumaeus reads them.
   per-folder cap (for example the 10 newest) as well?
 - Should a folder with no git repository and no history ever be listable,
   for example a fresh directory created by hand?
-- Is `claude agents --json` stable enough to be the first source, or should
-  the `sessions/<pid>.json` files come first because they carry `status` and
-  `bridgeSessionId`?
+- Background sessions (`claude --bg`) may not write a `sessions/<pid>.json`
+  file. If they don't, one shows as resumable while it runs. agent-boot
+  starts sessions in tmux, not with `--bg`, so this only affects sessions
+  started that way by hand.

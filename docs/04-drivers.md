@@ -99,6 +99,13 @@ again before every resume. An untrusted folder fails with
 `folder_not_trusted` and its flags, and the phone asks before resuming with
 `trust_folder: true`.
 
+**A subfolder of a trusted folder counts as trusted.** On the first
+machine, `/opt/projects` itself is trusted, so every project under it is.
+That is believed to match how Claude Code's prompt behaves, but it hasn't
+been checked yet. If it is wrong, the runner still recognises the prompt on
+the screen and fails the launch with `folder_not_trusted`, so the mistake
+costs a retry, not a stuck session.
+
 **The driver answers the prompt and never edits the agent's files.** For
 Claude Code, the trust flag lives in `~/.claude.json`, and every running
 Claude Code process writes that file. Editing it from outside would race

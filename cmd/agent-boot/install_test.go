@@ -69,3 +69,17 @@ func TestRootsFromTheFlagAreSplitAndTrimmed(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// /dev/null is a character device but not a terminal: an installer run with
+// </dev/null must not ask a question.
+func TestDevNullIsNotATerminal(t *testing.T) {
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	if isTerminal(f) {
+		t.Error("/dev/null was taken for a terminal")
+	}
+}

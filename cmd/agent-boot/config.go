@@ -13,7 +13,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -48,7 +50,7 @@ type driversConfig struct {
 
 // claudeCodeConfig is the Claude Code driver's settings (docs/04).
 type claudeCodeConfig struct {
-	Enabled                bool     `toml:"enabled"`
+	Enabled                *bool    `toml:"enabled"` // on unless set false
 	AllowedPermissionModes []string `toml:"allowed_permission_modes"`
 	DefaultPermissionMode  string   `toml:"default_permission_mode"`
 	ResumableMaxAge        string   `toml:"resumable_max_age"`
@@ -142,11 +144,55 @@ func (c config) check() error {
 		return fmt.Errorf("default_permission_mode %q is not in allowed_permission_modes", cc.DefaultPermissionMode)
 	}
 
+	if _, err := parseAge(cc.ResumableMaxAge); err != nil {
+		return fmt.Errorf("resumable_max_age: %w", err)
+	}
+
 	if c.Dev.Prefix != "" && !validPrefix(c.Dev.Prefix) {
 		return fmt.Errorf("dev.prefix %q may hold only lower-case letters, digits and -", c.Dev.Prefix)
 	}
 
 	return nil
+}
+
+// defaultResumableMaxAge is how old a resumable session may be and still be
+// listed, when the config doesn't say (docs/03).
+const defaultResumableMaxAge = 30 * 24 * time.Hour
+
+// parseAge reads an age such as "30d", "12h" or "90m". Go's durations have no
+// days, and days are what a person means here. Empty is the default.
+func parseAge(s string) (time.Duration, error) {
+	if s == "" {
+		return defaultResumableMaxAge, nil
+	}
+
+	if days, ok := strings.CutSuffix(s, "d"); ok {
+		n, err := strconv.Atoi(days)
+		if err != nil || n <= 0 {
+			return 0, fmt.Errorf("%q is not a number of days, like \"30d\"", s)
+		}
+
+		return time.Duration(n) * 24 * time.Hour, nil
+	}
+
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("%q is not an age, like \"30d\" or \"12h\"", s)
+	}
+
+	return d, nil
+}
+
+// claudeEnabled is whether the Claude Code driver is on: it is unless the
+// config says otherwise.
+func (c config) claudeEnabled() bool {
+	return c.Drivers.ClaudeCode.Enabled == nil || *c.Drivers.ClaudeCode.Enabled
+}
+
+// sendTitles is whether session titles are reported: they are unless the
+// config says otherwise.
+func (c config) sendTitles() bool {
+	return c.Drivers.ClaudeCode.SendTitles == nil || *c.Drivers.ClaudeCode.SendTitles
 }
 
 // level is the configured log level.

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func configFile(t *testing.T, body string) string {
@@ -80,5 +81,19 @@ func TestADevConfigKeepsItsStateBesideIt(t *testing.T) {
 
 	if d.Config != dir || d.Data != filepath.Join(dir, "state") {
 		t.Errorf("got %+v", d)
+	}
+}
+
+func TestAgesAreReadWithDays(t *testing.T) {
+	for in, want := range map[string]time.Duration{"": 30 * 24 * time.Hour, "30d": 30 * 24 * time.Hour, "7d": 7 * 24 * time.Hour, "12h": 12 * time.Hour, "90m": 90 * time.Minute} {
+		if got, err := parseAge(in); err != nil || got != want {
+			t.Errorf("parseAge(%q) = %v, %v; want %v", in, got, err, want)
+		}
+	}
+
+	for _, bad := range []string{"30", "d", "-1d", "0d", "soon"} {
+		if _, err := parseAge(bad); err == nil {
+			t.Errorf("parseAge(%q) accepted", bad)
+		}
 	}
 }
