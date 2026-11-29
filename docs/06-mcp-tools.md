@@ -125,8 +125,11 @@ All three return `{request_id, state: "queued", expires_at}` at once.
 > Pick up that session again.
 
 - **Arguments:** `machine`, `session_id`, `name` (optional),
-  `permission_mode` (optional), `companions` (optional).
+  `permission_mode` (optional), `companions` (optional), `trust_folder`
+  (optional, on the same terms as for a launch).
 - **Eumaeus checks:** the session is listed as resumable, not running.
+- Trust is checked again on every resume, because it can change after a
+  session starts ([04](04-drivers.md), "Folder trust").
 
 ### `agents_stop_session`
 

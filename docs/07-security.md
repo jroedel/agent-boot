@@ -35,7 +35,7 @@ convenience, never a guarantee:
 | Kind | not `launch`, `resume` or `stop` |
 | Driver | not enabled in this machine's config |
 | Folder (launch) | not under a configured root, not in the current inventory, or not existing. The path is resolved with symlinks followed, then checked again. |
-| Session (resume) | not known to the driver as resumable, or currently running. The folder is the session's own recorded cwd, never one taken from the request. |
+| Session (resume) | not known to the driver as resumable, or currently running. The folder is the session's own recorded cwd, never one taken from the request. That folder's trust is checked again, as for a launch. |
 | Session (stop) | not in this agent-boot's started-sessions file |
 | Permission mode | not in `allowed_permission_modes`. It is refused, not downgraded. The mode is always passed explicitly, because Remote Control would otherwise turn on auto mode ([04](04-drivers.md)). |
 | Companions | not enabled in this machine's config, not usable by the driver, or not available now |

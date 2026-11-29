@@ -92,6 +92,13 @@ If the trust state couldn't be read beforehand and the prompt appears
 anyway, the launch fails the same way at step 1, after the session is
 stopped.
 
+**A resume goes through the same steps.** The folder was trusted when the
+session first started, but trust can be withdrawn later, or the folder
+replaced by a fresh clone. So the runner checks the recorded folder's trust
+again before every resume. An untrusted folder fails with
+`folder_not_trusted` and its flags, and the phone asks before resuming with
+`trust_folder: true`.
+
 **The driver answers the prompt and never edits the agent's files.** For
 Claude Code, the trust flag lives in `~/.claude.json`, and every running
 Claude Code process writes that file. Editing it from outside would race
@@ -371,9 +378,6 @@ in `Capabilities`, rather than hard-coding the list.
   `Ensure` can't tell whether its extension is connected. Should it open
   `https://claude.ai/chrome` there too, which costs one extra tab per
   launch, or trust that a Chrome someone is using is awake?
-- **Trust on resume.** A resumed session runs in its recorded folder, which
-  was trusted when it was first started. Can trust be withdrawn in between,
-  and if so, should resume go through the same steps?
 - **Taking over a desk session.** A session running at the desk without
   Remote Control can be listed but not reached from the phone, and resuming
   it is refused while it runs. Is "stop it at the desk, then resume it from
