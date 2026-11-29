@@ -25,9 +25,10 @@ changes to match. Eumaeus is changed in its own repository, through its own
 issues and pull requests, never as a side effect of a task here.
 
 **This project is being built** milestone by milestone, in the order given
-in [`docs/01-overview.md`](docs/01-overview.md), "Order of work". The skeleton
-and push to deploy are in place; the inventory, the drivers and the eumaeus
-client follow.
+in [`docs/01-overview.md`](docs/01-overview.md), "Order of work". The skeleton,
+push to deploy, the inventory and the runner with the Claude Code driver
+are in place; the desk pop-up, the browser companion and the eumaeus client
+follow.
 
 The rules below come from the sibling projects (reconcile-checks, sum-app,
 eumaeus). On the development machine they are checked out beside this one

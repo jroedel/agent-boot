@@ -3,12 +3,14 @@
 // (docs/04-drivers.md, "The interface").
 //
 // A driver is everything agent-boot knows about one kind of coding agent;
-// the rest of the program knows only these types. The interface grows with
-// the milestones: discovering sessions now, launching them in the next.
+// the rest of the program knows only these types. A driver says what to run
+// and how to tell that it came up; the runner, in package runner, decides
+// how it runs, the same way for every driver.
 package driver
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
@@ -31,6 +33,82 @@ type Driver interface {
 	// FolderFlags are this agent's safety checks on folder
 	// (docs/03, "Safety checks").
 	FolderFlags(folder string) []Flag
+
+	// LaunchCommand is the command that starts a new session, built from
+	// fixed parts and the spec's validated values.
+	LaunchCommand(spec LaunchSpec) (Command, error)
+
+	// ResumeCommand is the command that continues a session.
+	ResumeCommand(spec ResumeSpec) (Command, error)
+
+	// Ready reports whether the agent running as process pid has come up and
+	// can be reached. While it hasn't, the error is a NotReady saying why,
+	// and the runner asks again until its deadline; any other error ends the
+	// wait at once.
+	Ready(pid int) (Started, error)
+
+	// TrustPrompt reports whether screen shows the agent asking whether to
+	// trust its folder, and the keys that answer yes from where its cursor
+	// is now. Keys are nil when the prompt is shown but can't be answered
+	// (docs/04, "Folder trust").
+	TrustPrompt(screen string) (shown bool, keys []string)
+}
+
+// LaunchSpec is a launch the runner has already checked (docs/07): the
+// folder is real, listed and under a root, the name is safe, and the
+// permission mode is allowed and always set.
+type LaunchSpec struct {
+	Folder         string
+	Name           string
+	PermissionMode string
+}
+
+// ResumeSpec is a resume the runner has already checked: the session is
+// resumable and not running, and Folder is its own recorded folder.
+type ResumeSpec struct {
+	SessionID      string
+	Folder         string
+	Name           string
+	PermissionMode string
+}
+
+// Command is what to run: an argument list and a directory, never a shell
+// string (docs/07, "What a request can do").
+type Command struct {
+	Argv []string
+	Dir  string
+}
+
+// Started is what goes back to the phone once a session is up.
+type Started struct {
+	SessionID string    `json:"session_id"`
+	Name      string    `json:"name,omitempty"` // the name to look for in the agent's app
+	URL       string    `json:"url,omitempty"`  // opens the session directly, where the agent has one
+	StartedAt time.Time `json:"started_at,omitzero"`
+}
+
+// NotReady is a session that hasn't come up yet. Reason is the sentence
+// used if it never does.
+type NotReady struct {
+	Reason string
+}
+
+func (n NotReady) Error() string { return n.Reason }
+
+// Refused is a request the machine won't carry out. Message is the one
+// sentence the phone shows; Code, when set, is one the phone acts on, such
+// as "folder_not_trusted", and Flags go with it (docs/05).
+type Refused struct {
+	Code    string
+	Message string
+	Flags   []Flag
+}
+
+func (r Refused) Error() string { return r.Message }
+
+// Refusef is a Refused with no code.
+func Refusef(format string, args ...any) Refused {
+	return Refused{Message: fmt.Sprintf(format, args...)}
 }
 
 // Capabilities is what a driver reports in the inventory, so that the phone

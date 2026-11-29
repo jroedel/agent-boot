@@ -1,6 +1,6 @@
 // Package claudecode is the Claude Code driver (docs/04-drivers.md, "The
-// Claude Code driver"). This part discovers sessions and reads folder trust;
-// launching arrives in the next milestone.
+// Claude Code driver"): it discovers sessions, reads folder trust, says how
+// to launch and resume a session, and tells when one has come up.
 //
 // Everything it knows comes from Claude Code's own files under ~/.claude,
 // which are not a documented interface. So all of that knowledge is in this
@@ -82,11 +82,13 @@ func New(cfg Config) *Driver {
 // Name is "claude-code".
 func (d *Driver) Name() string { return Name }
 
-// versionCache keeps `claude --version` for an hour: it starts a Node
-// process, and the answer changes when Claude Code updates, not per scan.
+// versionCache keeps `claude --version`, and the permission modes from
+// `claude --help`, for an hour: each starts a Node process, and the answers
+// change when Claude Code updates, not per scan.
 type versionCache struct {
 	at      time.Time
 	version string
+	modes   []string
 	found   bool
 }
 
@@ -94,8 +96,8 @@ type versionCache struct {
 func (d *Driver) Check(ctx context.Context) driver.Capabilities {
 	caps := driver.Capabilities{PermissionModes: d.cfg.PermissionModes, CanResume: true}
 
-	path, err := exec.LookPath("claude")
-	if err != nil {
+	path, ok := d.claudePath()
+	if !ok {
 		caps.Problem = "Claude Code isn't installed (or isn't on the service's PATH)."
 		return caps
 	}
@@ -115,6 +117,10 @@ func (d *Driver) Check(ctx context.Context) driver.Capabilities {
 		if err == nil {
 			// "2.1.332 (Claude Code)"
 			d.version.version = strings.Fields(string(out) + " ")[0]
+		}
+
+		if help, err := exec.CommandContext(ctx, path, "--help").Output(); err == nil {
+			d.version.modes = modesFrom(string(help))
 		}
 	}
 

@@ -140,8 +140,8 @@ func (c config) check() error {
 	}
 
 	cc := c.Drivers.ClaudeCode
-	if cc.DefaultPermissionMode != "" && !slices.Contains(cc.AllowedPermissionModes, cc.DefaultPermissionMode) {
-		return fmt.Errorf("default_permission_mode %q is not in allowed_permission_modes", cc.DefaultPermissionMode)
+	if !slices.Contains(c.allowedModes(), c.defaultMode()) {
+		return fmt.Errorf("default_permission_mode %q is not in allowed_permission_modes", c.defaultMode())
 	}
 
 	if _, err := parseAge(cc.ResumableMaxAge); err != nil {
@@ -181,6 +181,47 @@ func parseAge(s string) (time.Duration, error) {
 	}
 
 	return d, nil
+}
+
+// The permission modes a machine allows when its config doesn't say, and the
+// one used when a request names none (docs/04, "Permission modes"): none of
+// them lets the agent act without asking first.
+var (
+	defaultAllowedModes = []string{"manual", "acceptEdits", "plan"}
+	defaultDefaultMode  = "manual"
+)
+
+// allowedModes are the permission modes a request may ask for.
+func (c config) allowedModes() []string {
+	if m := c.Drivers.ClaudeCode.AllowedPermissionModes; len(m) > 0 {
+		return m
+	}
+
+	return defaultAllowedModes
+}
+
+// defaultMode is the permission mode used when a request names none.
+func (c config) defaultMode() string {
+	if m := c.Drivers.ClaudeCode.DefaultPermissionMode; m != "" {
+		return m
+	}
+
+	return defaultDefaultMode
+}
+
+// allowTrustFromPhone is whether the phone may say "I trust this folder": it
+// may unless the config says otherwise (docs/04, "Folder trust").
+func (c config) allowTrustFromPhone() bool {
+	return c.Drivers.ClaudeCode.AllowTrustFromPhone == nil || *c.Drivers.ClaudeCode.AllowTrustFromPhone
+}
+
+// prefix names the tmux socket and the units (docs/02, "Configuration").
+func (c config) prefix() string {
+	if c.Dev.Prefix != "" {
+		return c.Dev.Prefix
+	}
+
+	return "agent-boot"
 }
 
 // claudeEnabled is whether the Claude Code driver is on: it is unless the

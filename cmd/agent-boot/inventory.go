@@ -14,19 +14,31 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/jroedel/agent-boot/business/domain/driver"
 	"github.com/jroedel/agent-boot/business/domain/driver/claudecode"
+	"github.com/jroedel/agent-boot/business/domain/driver/runner"
 	"github.com/jroedel/agent-boot/business/domain/inventory/inventorybus"
+	"github.com/jroedel/agent-boot/foundation/paths"
 )
 
 // scanEvery is how often the daemon scans (docs/03, "Searching").
 const scanEvery = 5 * time.Minute
 
-// scanConfig turns the config into what a scan needs.
-func scanConfig(cfg config) inventorybus.Config {
+// wiring is the inventory and the runner, built from the config. They are
+// built together because each needs the other: the runner launches only in
+// a folder the inventory lists, and the inventory marks the sessions the
+// runner started.
+type wiring struct {
+	scan   inventorybus.Config
+	runner *runner.Runner
+}
+
+func wire(cfg config, dirs paths.Dirs, log *slog.Logger) wiring {
 	home, _ := os.UserHomeDir()
 
 	name := cfg.MachineName
@@ -34,20 +46,36 @@ func scanConfig(cfg config) inventorybus.Config {
 		name, _ = os.Hostname()
 	}
 
+	var w wiring
+
+	started := func(id string) bool { return w.runner != nil && w.runner.StartedSession(id) }
+
 	var drivers []driver.Driver
+
+	policies := map[string]runner.Policy{}
 
 	if cfg.claudeEnabled() {
 		age, _ := parseAge(cfg.Drivers.ClaudeCode.ResumableMaxAge) // checked when the config was loaded
 
-		drivers = append(drivers, claudecode.New(claudecode.Config{
-			Home:            home,
-			ResumableMaxAge: age,
-			SendTitles:      cfg.sendTitles(),
-			PermissionModes: cfg.Drivers.ClaudeCode.AllowedPermissionModes,
-		}))
+		cc := claudecode.New(claudecode.Config{
+			Home:               home,
+			ResumableMaxAge:    age,
+			SendTitles:         cfg.sendTitles(),
+			PermissionModes:    cfg.allowedModes(),
+			StartedByAgentBoot: started,
+		})
+
+		drivers = append(drivers, cc)
+		policies[claudecode.Name] = runner.Policy{
+			Driver:              cc,
+			Title:               "Claude Code",
+			AllowedModes:        cfg.allowedModes(),
+			DefaultMode:         cfg.defaultMode(),
+			AllowTrustFromPhone: cfg.allowTrustFromPhone(),
+		}
 	}
 
-	return inventorybus.Config{
+	w.scan = inventorybus.Config{
 		Machine:  inventorybus.Machine{Name: name, OS: runtime.GOOS, Arch: runtime.GOARCH, AgentBootVersion: version},
 		Roots:    cfg.Roots,
 		MaxDepth: cfg.MaxDepth,
@@ -56,6 +84,40 @@ func scanConfig(cfg config) inventorybus.Config {
 		Home:     home,
 		Drivers:  drivers,
 	}
+
+	roots := make([]string, 0, len(cfg.Roots))
+	for _, r := range cfg.Roots {
+		if rest, ok := strings.CutPrefix(r, "~/"); ok {
+			r = filepath.Join(home, rest)
+		}
+
+		roots = append(roots, r)
+	}
+
+	w.runner = runner.New(runner.Config{
+		Machine:    name,
+		Prefix:     cfg.prefix(),
+		StateDir:   dirs.Data,
+		RuntimeDir: paths.Runtime(),
+		Roots:      roots,
+		Drivers:    policies,
+		Log:        log,
+		Folders: func(ctx context.Context) ([]runner.Folder, error) {
+			snap, err := inventorybus.Scan(ctx, w.scan, time.Now())
+			if err != nil {
+				return nil, err
+			}
+
+			folders := make([]runner.Folder, 0, len(snap.Folders))
+			for _, f := range snap.Folders {
+				folders = append(folders, runner.Folder{Path: f.Path, Flags: f.Flags})
+			}
+
+			return folders, nil
+		},
+	})
+
+	return w
 }
 
 // inventoryCommand is `agent-boot inventory`: the snapshot, as JSON, without
@@ -85,7 +147,7 @@ func inventoryCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	snap, err := inventorybus.Scan(context.Background(), scanConfig(cfg), time.Now())
+	snap, err := inventorybus.Scan(context.Background(), wire(cfg, dirs, nil).scan, time.Now())
 	if err != nil {
 		fmt.Fprintln(stderr, "agent-boot:", err)
 		return 1
