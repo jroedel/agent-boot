@@ -33,6 +33,16 @@ func (f fakeDriver) FolderTrust(folder string) driver.Trust {
 }
 func (f fakeDriver) FolderFlags(string) []driver.Flag { return nil }
 
+// The inventory never launches anything.
+func (f fakeDriver) LaunchCommand(driver.LaunchSpec) (driver.Command, error) {
+	return driver.Command{}, nil
+}
+func (f fakeDriver) ResumeCommand(driver.ResumeSpec) (driver.Command, error) {
+	return driver.Command{}, nil
+}
+func (f fakeDriver) Ready(int) (driver.Started, error)              { return driver.Started{}, nil }
+func (f fakeDriver) TrustPrompt(string) (shown bool, keys []string) { return false, nil }
+
 var now = time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 
 // tree makes directories under a temp root; a name ending in /.git makes a

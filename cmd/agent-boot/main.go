@@ -10,6 +10,10 @@
 //	agent-boot uninstall                  remove the service and the program; never the config or state
 //	agent-boot inventory [--config <path>] what would be reported, as JSON, without sending it
 //	agent-boot daemon [--config <path>]   the service
+//	agent-boot launch <folder> [--name --mode --trust]  start a session in a listed folder
+//	agent-boot resume <session-id> [--name --mode --trust]  continue a session
+//	agent-boot stop <session-id or name>  stop a session agent-boot started
+//	agent-boot attach [name]              show the sessions' terminals here
 //	agent-boot version                    version, system, Go, and the update key's fingerprint
 //	agent-boot update [--check|--forget]  install a newer release now, or only say whether there is one
 //
@@ -62,6 +66,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return inventoryCommand(args[1:], stdout, stderr)
 	case "daemon":
 		return daemonCommand(args[1:], stderr)
+	case "launch":
+		return launchCommand(args[1:], stdout, stderr)
+	case "resume":
+		return resumeCommand(args[1:], stdout, stderr)
+	case "stop":
+		return stopCommand(args[1:], stdout, stderr)
+	case "attach":
+		return attachCommand(args[1:], stderr)
 	case "update":
 		return updateCommand(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
@@ -81,6 +93,12 @@ func usage(w io.Writer) {
   agent-boot uninstall                  remove the service and the program; never the config or state
   agent-boot inventory [--config <path>] the folders and sessions it would report, as JSON
   agent-boot daemon [--config <path>]   the service, as systemd runs it
+  agent-boot launch <folder> [--name <name>] [--mode <mode>] [--trust]
+                                        start a session in a listed folder, under Remote Control
+  agent-boot resume <session-id> [--name <name>] [--mode <mode>] [--trust]
+                                        continue a session, in the folder it ran in
+  agent-boot stop <session-id or name>  stop a session agent-boot started
+  agent-boot attach [name]              show the sessions' terminals in this terminal
   agent-boot version                    version, system, Go, and the update key's fingerprint
   agent-boot update [--check|--forget]  install a newer release now, or only say whether there is one
 `)

@@ -36,7 +36,8 @@ type Driver interface {
     Sessions(ctx) ([]Session, error)               // running + resumable, for the inventory (03)
     LaunchCommand(LaunchSpec) (Command, error)     // argv + working directory, from fixed parts
     ResumeCommand(ResumeSpec) (Command, error)
-    WaitReady(ctx, pid int) (Started, error)       // has the agent come up and become reachable?
+    Ready(pid int) (Started, error)                // has the agent come up and become reachable? NotReady while not yet
+    TrustPrompt(screen string) (shown bool, keys []string) // is it asking to trust its folder, and how to say yes
     FolderTrust(folder) Trust                      // trusted | not_trusted | not_applicable
     FolderFlags(folder) []Flag                     // this agent's safety checks (03)
 }
@@ -53,10 +54,17 @@ type Driver interface {
 - `ResumeSpec` holds a session ID and the same optional fields.
 - `Command` is an argument list and a directory, never a shell string
   ([07](07-security.md)).
-- `WaitReady` is given the PID of the process in the terminal. It answers
-  with what goes back to the phone: the agent's session ID, the name to look
-  for in the Claude app, and when it started. The runner adds how to view it
-  at the desk.
+- `Ready` is given the PID of the process in the terminal, and the runner
+  asks it again every fraction of a second until it answers or the runner's
+  deadline passes. It answers with what goes back to the phone: the agent's
+  session ID, its link where it has one, and when it started. Until then it
+  answers `NotReady` with the sentence to use if the agent never comes up.
+  The runner adds the name and how to view the session at the desk. The
+  runner does the waiting, not the driver, because while it waits it also
+  watches the screen for the trust prompt and the window for an agent that
+  exited.
+- `TrustPrompt` reads the window's screen. It is the only place that knows
+  what the agent's trust prompt looks like ("Folder trust" below).
 
 A driver turns its own failures into **one sentence a person can act on**,
 such as "Claude Code is not logged in on desk: run `claude` there once", and
@@ -114,6 +122,17 @@ does nothing that a person at the keyboard wouldn't. Recognising the prompt
 on the screen is fragile, so it lives in the driver alone, tested against
 recorded screens. A change in the prompt should break exactly one test.
 
+**What the prompt looks like** (recorded 2026-11-28, Claude Code 2.1.332):
+"Quick safety check: Is this a project you created or one you trust?",
+then two choices, **"No, exit" first and selected**, and "Yes, I trust this
+folder" below it. So the driver never just presses Enter, which would
+answer no. It finds the line with the cursor (`❯`) and the line with the
+yes label, sends Down or Up to get from one to the other, then Enter. The
+runner answers at most once every two seconds, three times in all, and
+only when the request said `trust_folder`. If the prompt appears without
+it, the session is stopped and the launch fails with
+`folder_not_trusted`.
+
 A machine can refuse trust from afar entirely (`allow_trust_from_phone =
 false`). Untrusted folders then have to be opened at the desk first.
 
@@ -134,10 +153,27 @@ agent's own processes, and stopping it closed just that window. Changing
 `window-size`/`default-size` on the running server crashed tmux, so the
 window size is set when the server is created, with `new-session -x -y`.)
 
-All sessions live in **one tmux server** on its own socket
-(`tmux -L agent-boot`), run by its own user unit, `agent-boot-tmux.service`,
-with `exit-empty off` so it stays up with no sessions. agent-boot starts
-that unit before a launch if it isn't running.
+All sessions live in **one tmux server** on its own socket,
+`$XDG_RUNTIME_DIR/agent-boot-tmux.sock`, run in its own user unit,
+`agent-boot-tmux.service`, in the foreground (`tmux -D`), which also keeps
+it up with no sessions. agent-boot starts that unit before a launch if the
+server isn't answering.
+
+- **A socket path, not a name.** `tmux -L agent-boot` would put the socket
+  in `/tmp`, and the daemon's unit has a private `/tmp`: the daemon and a
+  person at the desk would each find a different server, or none. The
+  user's runtime directory is the same for every process of the user.
+- **A transient unit, not a unit file.** agent-boot starts the server with
+  `systemd-run --user --unit=agent-boot-tmux`, so there is nothing to
+  install. An update never reruns the installer, so a unit file would be
+  missing on every machine that updated into the version that needs it.
+  The unit belongs to the user's manager either way, so restarting
+  agent-boot never touches it.
+- **The session is made with its first window**, at its fixed size, and
+  disappears with its last. A server with no session waits for the next
+  launch.
+- **A window whose agent fails stays open** (`remain-on-exit failed`), so the
+  runner can read what it printed. One that exits cleanly closes.
 
 The server gets a unit of its own because whoever starts a tmux server owns
 it. Started from inside `agent-boot.service`, the server would be in that
@@ -153,26 +189,32 @@ between them.
 For a launch, the runner asks the driver for its command and runs:
 
 ```
-tmux -L agent-boot new-window -d -t agents -n <name> -c <dir> \
-  systemd-run --user --scope --unit=agent-boot-session-<short-id> --collect -- \
+tmux -S $XDG_RUNTIME_DIR/agent-boot-tmux.sock new-window -d -t agents: -n <name> -c <dir> -- \
+  /usr/bin/systemd-run --user --scope --quiet --collect --unit=agent-boot-session-<short-id> -- \
     <the driver's command>
 ```
 
 - **The tmux window** is the session's terminal.
 - **`systemd-run --user --scope`** runs the command in the foreground, so it
   keeps the window as its terminal, but it puts the process tree in its own
-  cgroup. Stopping one session is then stopping its scope, which reliably
+  cgroup. It execs the command in its own process, so the window's PID is
+  the agent's PID, which is how `Ready` finds the agent's files. Stopping one session is then stopping its scope, which reliably
   takes the agent and every child process it started, without touching the
   tmux server or any other session. `--collect` cleans up the unit after a
   failure.
 - **`<short-id>`** is a short random ID the runner assigns. It names the
   scope and is recorded in the started-sessions file, together with the
-  driver's session ID once `WaitReady` returns it.
+  driver's session ID once `Ready` returns it.
+- **Nothing is passed through a shell.** tmux runs the argument list
+  directly. tmux does read an argument ending in `;` as the end of a
+  command, even after `--`, so such an argument is refused before tmux sees
+  it; validated names and IDs never contain one.
 
-**A launch succeeds** when `WaitReady` does. If it fails or times out, the
-runner captures the window's last lines (`capture-pane`) as the reason,
-stops the scope, and reports the failure. A half-started session that the
-phone can't reach is worse than a clear failure.
+**A launch succeeds** when `Ready` does, within 45 seconds, which covers
+answering a trust prompt on a slow start. If it fails, times out, or the
+agent exits, the runner captures the window's last lines as the reason,
+stops the scope, closes the window and reports the failure. A half-started
+session that the phone can't reach is worse than a clear failure.
 
 ### Stop
 
@@ -203,8 +245,7 @@ stopped from the phone ([07](07-security.md)).
   logged in are on the screen too.
 - `agent-boot attach [name]` is what both of those run, and what a person
   types. It joins the shared server through a **grouped session**
-  (`tmux -L agent-boot new-session -t agents`, removed when its window
-  closes) and selects that session's window if a name is given. With
+  (`tmux -S … new-session -t agents`, removed when its window closes) and selects that session's window if a name is given. With
   grouped sessions, each window on the screen shows its own session.
   Without them, every attached terminal would follow whichever window was
   selected last.
@@ -317,8 +358,7 @@ also be driven from the Claude app, under the name `N`. This is the whole
 point. Remote Control carries the conversation, through the user's own
 Claude account, and agent-boot never sees it.
 
-`WaitReady` watches for the process's `~/.claude/sessions/<pid>.json`, for
-up to about 20 seconds. It is ready once that file exists and shows Remote
+`Ready` looks for the process's `~/.claude/sessions/<pid>.json`. It is ready once that file exists and shows Remote
 Control attached (`bridgeSessionId`). The session ID comes from that file.
 Two more facts come from testing:
 
@@ -380,6 +420,16 @@ in `Capabilities`, rather than hard-coding the list.
 | Remote Control not attached | "The session started without Remote Control; it was stopped. Last output: …" |
 
 ## Open questions
+
+- **The session's environment.** A session runs with the environment of
+  the user's systemd manager at the moment the tmux server started, not a
+  login shell's. On the first machine the desktop puts `~/.local/bin` on
+  that `PATH`. On a machine nobody has logged into, the manager's `PATH`
+  may be the bare default, and an agent there would not find tools a shell
+  would. The driver finds `claude` itself in `~/.local/bin` as a fallback,
+  but the agent's own commands have no such help. Is
+  `systemctl --user import-environment` at install enough, or does a
+  session need a `PATH` from the config?
 
 - **Waking an already-running Chrome.** If Chrome is already open,
   `Ensure` can't tell whether its extension is connected. Should it open

@@ -97,3 +97,29 @@ func TestAgesAreReadWithDays(t *testing.T) {
 		}
 	}
 }
+
+func TestAConfigThatSaysNothingAllowsOnlyModesThatAsk(t *testing.T) {
+	cfg, err := loadConfig(configFile(t, "roots = [\"/opt/projects\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := strings.Join(cfg.allowedModes(), ","); got != "manual,acceptEdits,plan" || cfg.defaultMode() != "manual" {
+		t.Errorf("modes = %s, default %s", got, cfg.defaultMode())
+	}
+
+	if !cfg.allowTrustFromPhone() || cfg.prefix() != "agent-boot" {
+		t.Errorf("trust from phone %v, prefix %s", cfg.allowTrustFromPhone(), cfg.prefix())
+	}
+}
+
+func TestADevelopmentPrefixKeepsAwayFromTheRealInstall(t *testing.T) {
+	cfg, err := loadConfig(configFile(t, "roots = [\"/opt/projects\"]\n[dev]\nprefix = \"abdev\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if cfg.prefix() != "abdev" {
+		t.Errorf("prefix = %s", cfg.prefix())
+	}
+}

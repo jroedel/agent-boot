@@ -80,8 +80,8 @@ left in the unit's cgroup is killed with it, so every session would end
 every time a release lands.
 
 So every session runs **as a window in one shared tmux server**, which has
-a user unit of its own (`agent-boot-tmux.service`). Inside that window, the
-agent runs in **its own transient systemd scope**
+a user unit of its own (`agent-boot-tmux.service`, a transient one). Inside
+that window, the agent runs in **its own transient systemd scope**
 (`systemd-run --user --scope --unit=agent-boot-session-<id>`). This is the
 same for every driver, not only Claude Code. It gives three things:
 
@@ -128,9 +128,9 @@ agent-boot follows XDG:
 |---|---|
 | `~/.local/bin/agent-boot` | The binary. It lives where its own user can write, so it can replace itself. `.new`, `.old`, `.probation` and `.refused` sit beside it. |
 | `~/.config/agent-boot/config.toml` | The settings, written by a person ([08](08-install-update-and-releases.md)). |
-| `~/.local/share/agent-boot/` | State: `machine-token` (0600), the last inventory hash, the lock, and the record of sessions this agent-boot started. |
+| `~/.local/share/agent-boot/` | State: `machine-token` (0600), the last inventory hash, the lock, and `started.json`, the record of sessions this agent-boot started. |
 | `~/.config/systemd/user/agent-boot.service` | The daemon's unit. |
-| `~/.config/systemd/user/agent-boot-tmux.service` | The shared tmux server that holds every session's terminal. |
+| `$XDG_RUNTIME_DIR/agent-boot-tmux.sock` | The socket of the shared tmux server that holds every session's terminal. The server runs as a transient unit, `agent-boot-tmux.service`, started when a session needs it, so it has no unit file ([04](04-drivers.md)). |
 | `~/.config/autostart/agent-boot-attach.desktop` | Optional: opens `agent-boot attach` at desktop login. |
 | The journal | Logs (`journalctl --user -u agent-boot`). |
 

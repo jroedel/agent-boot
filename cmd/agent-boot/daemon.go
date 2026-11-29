@@ -128,7 +128,7 @@ func daemon(ctx context.Context, configPath string, firstCheck time.Duration, st
 		return fmt.Errorf("answering /healthz: %w", err)
 	}
 
-	inv := &scanner{cfg: scanConfig(cfg), log: log}
+	inv := &scanner{cfg: wire(cfg, dirs, log).scan, log: log}
 	inv.scan(ctx)
 
 	if u != nil {

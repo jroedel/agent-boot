@@ -5,6 +5,7 @@
 //	settings        $XDG_CONFIG_HOME/<app>   or ~/.config/<app>
 //	state           $XDG_DATA_HOME/<app>     or ~/.local/share/<app>
 //	the program     ~/.local/bin
+//	runtime         $XDG_RUNTIME_DIR         or /run/user/<uid>
 //
 // docs/02-architecture.md, "Where files live", is the reasoning. The program
 // lives where its own user can write, so that it can replace itself when it
@@ -25,6 +26,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 )
 
 // Dirs is the resolved set of locations.
@@ -49,4 +51,12 @@ func For(app string) (Dirs, error) {
 		Data:    filepath.Join(data, app),
 		Install: filepath.Join(home, ".local", "bin"),
 	}, nil
+}
+
+// Runtime is the user's runtime directory: private to the user, on a tmpfs,
+// there for as long as the user's systemd manager runs, and the same for
+// every process of the user, a unit with a private /tmp included. It is
+// where sockets belong.
+func Runtime() string {
+	return cmp.Or(os.Getenv("XDG_RUNTIME_DIR"), filepath.Join("/run/user", strconv.Itoa(os.Getuid())))
 }
