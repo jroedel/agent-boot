@@ -85,7 +85,7 @@ func TestADevConfigKeepsItsStateBesideIt(t *testing.T) {
 }
 
 func TestAgesAreReadWithDays(t *testing.T) {
-	for in, want := range map[string]time.Duration{"": 30 * 24 * time.Hour, "30d": 30 * 24 * time.Hour, "7d": 7 * 24 * time.Hour, "12h": 12 * time.Hour, "90m": 90 * time.Minute} {
+	for in, want := range map[string]time.Duration{"": 14 * 24 * time.Hour, "30d": 30 * 24 * time.Hour, "7d": 7 * 24 * time.Hour, "12h": 12 * time.Hour, "90m": 90 * time.Minute} {
 		if got, err := parseAge(in); err != nil || got != want {
 			t.Errorf("parseAge(%q) = %v, %v; want %v", in, got, err, want)
 		}
