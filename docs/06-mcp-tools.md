@@ -147,8 +147,8 @@ All three return `{request_id, state: "queued", expires_at}` at once.
 | 5. Stop the one I started | `agents_list_sessions` → `agents_stop_session` → `agents_get_request` |
 | 6. Is the laptop on? | `agents_list_machines` |
 | 7. Start Claude with a browser | `agents_launch_session companions=["browser"]` → `agents_get_request` |
-| 9. A folder Claude hasn't worked in | `agents_launch_session` → `agents_get_request` (fails: `folder_not_trusted` and flags) → I say I trust it → `agents_launch_session trust_folder=true` → `agents_get_request` |
 | 8. At the desk | none: it happens on the machine (`agent-boot attach`) |
+| 9. A folder Claude hasn't worked in | `agents_launch_session` → `agents_get_request` (fails: `folder_not_trusted` and flags) → I say I trust it → `agents_launch_session trust_folder=true` → `agents_get_request` |
 
 ## Considered and left out
 
