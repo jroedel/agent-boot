@@ -168,6 +168,12 @@ folders and sessions. It is sent with a `PUT`, replacing the previous one
 ([05](05-eumaeus-api.md)). Even a large machine has hundreds of rows, a few
 tens of KiB, so deltas would save nothing worth their complexity.
 
+**Eumaeus caps it at 256 KiB** and answers 413 above that. So the snapshot
+is built to fit: if it would be larger, the oldest resumable sessions are
+dropped first, then the least recently active folders without sessions,
+and the daemon logs what it left out. Eumaeus ignores fields it doesn't
+know, so new fields can be sent before eumaeus reads them.
+
 | When | Why |
 |---|---|
 | The snapshot's hash changed | something new to say |

@@ -105,7 +105,7 @@ business/domain/inventory/inventorybus/ folders + sessions → a snapshot and it
 business/domain/driver/                 the Driver interface and the runner (tmux window + scope) all drivers share ([04])
 business/domain/driver/claudecode/      the Claude Code driver
 business/domain/companion/browser/      the browser companion: make sure Chrome is up before an agent that wants it ([04])
-business/sdk/eumaeus/                   the client for /api/dispatch/v1 (working name; [05])
+business/sdk/eumaeus/                   the client for /api/workbench/v1 ([05])
 foundation/                             no domain words: selfupdate, logger, lockfile, paths, gitinfo, systemd, tmux, web (healthz)
 docs/                                   the reasoning that does not fit in a comment
 scripts/                                build, release, release key, release version, self-update e2e

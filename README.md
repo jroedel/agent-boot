@@ -18,7 +18,7 @@ first). It does two things and nothing else:
  phone (Claude app)
    │  "start Claude in sum-app on the desk machine"
    ▼
- eumaeus /mcp  ──── agents_* tools ────┐
+ eumaeus /mcp  ──── workbench_* tools ────┐
    ▲                                   │ queued request
    │ inventory (folders, sessions)     ▼
    └────────────── agent-boot (polls eumaeus, outbound only)

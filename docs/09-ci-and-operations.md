@@ -82,7 +82,7 @@ The machine is, by assumption, somewhere I am not. What the phone can tell:
 
 | What I see on the phone | Likely cause | What to do |
 |---|---|---|
-| Machine offline in `agents_list_machines` | the machine is asleep or off, the network is down, or the unit is crashing | wait, or wake it. If it shows on eumaeus's side as heartbeating but with errors, read on |
+| Machine offline in `workbench_list_machines` | the machine is asleep or off, the network is down, or the unit is crashing | wait, or wake it. If it shows on eumaeus's side as heartbeating but with errors, read on |
 | Machine online, version older than the latest release | an update failed or was refused | `status` at the machine shows why. A refused version stays refused until `agent-boot update --forget` |
 | A launch fails with "not logged in" | Claude Code's login expired | run `claude` once at the machine |
 | A launch never leaves `queued` and then expires | the poll loop is stuck, or the token was revoked | check the journal at the machine |

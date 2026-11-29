@@ -14,7 +14,7 @@ the phone ──OAuth──▶ eumaeus ──queued request──▶ agent-boot 
 ```
 
 For a session to do anything, **two separate accounts** have to be in hand:
-1. **Eumaeus**: only an account that can reach the `agents_*` tools can
+1. **Eumaeus**: only an account that can reach the `workbench_*` tools can
    queue a request at all.
 2. **Claude**: the session started is attached to the Claude account logged
    in on the machine. Only that account can drive it, through the Claude
