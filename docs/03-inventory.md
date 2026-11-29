@@ -54,7 +54,7 @@ plus one `git log -1` for each repository found.
 | `branch` | `git rev-parse --abbrev-ref HEAD` | "which branch is it on?" without starting anything |
 | `last_commit_at` | `git log -1 --format=%cI` | |
 | `last_session_at` | newest session timestamp in this folder | |
-| `last_activity_at` | the later of the two | **the sort key**: the phone's list is "most recently touched first" |
+| `last_activity_at` | the later of the two, or, with neither, when the folder's directory last changed | **the sort key**: the phone's list is "most recently touched first". Eumaeus requires it for every folder. |
 | `running` / `resumable` | counts of this folder's sessions | |
 | `trust` | per driver: `trusted`, `not_trusted` or `not_applicable` | whether the agent will start here without asking, so the phone can ask *me* first |
 | `flags` | the safety checks below | what to know before letting an agent loose here |
@@ -150,7 +150,7 @@ life of a session.
 | `title` | "Fix flaky poll test" |
 | `branch` | `main` |
 | `state` | `running` or `resumable` |
-| `status` | `idle`, `busy` or `waiting`; running sessions only |
+| `status` | `idle`, `busy` or `waiting`; running sessions only. Claude Code's own `shell` (running a command) is reported as `busy`, and a status eumaeus doesn't know is left out rather than sent. |
 | `remote_control` | true if the phone can already drive it |
 | `started_by_agent_boot` | true if this agent-boot started it, and so may stop it |
 | `started_at`, `last_activity_at` | RFC 3339 with offset; ages are computed from these on the phone side |
@@ -173,11 +173,26 @@ sessions. It is sent with a `PUT`, replacing the previous one
 ([05](05-eumaeus-api.md)). Even a large machine has hundreds of rows, a few
 tens of KiB, so deltas would save nothing worth their complexity.
 
-**Eumaeus caps it at 256 KiB** and answers 413 above that. So the snapshot
-is built to fit: if it would be larger, the oldest resumable sessions are
-dropped first, then the least recently active folders without sessions,
-and the daemon logs what it left out. Eumaeus ignores fields it doesn't
-know, so new fields can be sent before eumaeus reads them.
+Its shape is eumaeus's `Inventory` ([the contract](openapi-workbench.yaml)):
+`agent_boot_version`, `os`, `arch` and `send_titles` at the top, each driver
+as one flat object (`name`, `version`, `logged_in`, `permission_modes`,
+`default_permission_mode`, `companions`, `opening_prompt`), and each
+companion as `name`, `available` and `reason`. `agent-boot inventory` prints
+exactly what is sent. A few fields are agent-boot's own (`machine_name`,
+`installed`, `can_resume`, `problem`, `omitted`, `generated_at`, `hash`), and
+eumaeus ignores them, as it ignores any field it doesn't know, so new fields
+can be sent before eumaeus reads them. An empty list goes as `[]`, never
+`null`.
+
+**Eumaeus refuses an inventory over its limits, whole**, so the snapshot is
+built to fit them:
+- **256 KiB** (413 above it): the oldest resumable sessions are dropped
+  first, then the least recently active folders without sessions, and the
+  daemon logs what it left out;
+- **2,000 sessions and 2,000 folders**, trimmed the same way;
+- **16 flags a folder**, keeping warnings before notes;
+- **512 bytes of free text** (a title, a branch, a flag's message, a
+  companion's reason), cut on a character boundary with an ellipsis.
 
 | When | Why |
 |---|---|

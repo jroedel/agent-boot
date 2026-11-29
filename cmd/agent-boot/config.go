@@ -38,8 +38,8 @@ type config struct {
 	Dev        devConfig        `toml:"dev"`
 }
 
-// eumaeusConfig switches the eumaeus client on. Off until eumaeus serves its
-// side (docs/05); the client is built against a fake in the meantime.
+// eumaeusConfig switches the eumaeus client on. Off by default: a machine
+// talks to eumaeus once a person has enrolled it and said so (docs/05).
 type eumaeusConfig struct {
 	Enabled bool `toml:"enabled"`
 }
@@ -153,7 +153,7 @@ func (c config) check() error {
 		return fmt.Errorf("dev.prefix %q may hold only lower-case letters, digits and -", c.Dev.Prefix)
 	}
 
-	return nil
+	return c.checkEumaeus()
 }
 
 // defaultResumableMaxAge is how old a resumable session may be and still be

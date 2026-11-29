@@ -100,7 +100,7 @@ func (b *Browser) Check(ctx context.Context) companion.Availability {
 }
 
 func unavailable(format string, args ...any) companion.Availability {
-	return companion.Availability{Problem: fmt.Sprintf(format, args...)}
+	return companion.Availability{Reason: fmt.Sprintf(format, args...)}
 }
 
 // hostSetUp reports whether the extension's native host manifest is in
@@ -121,7 +121,7 @@ func (b *Browser) hostSetUp() bool {
 // says so on the phone if it is asleep.
 func (b *Browser) Ensure(ctx context.Context) error {
 	if a := b.Check(ctx); !a.Available {
-		return companion.Unavailable{Problem: a.Problem}
+		return companion.Unavailable{Reason: a.Reason}
 	}
 
 	if b.running() {

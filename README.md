@@ -41,8 +41,10 @@ proposes and adapts; see [docs/05](docs/05-eumaeus-api.md).
 Claude Code sessions can be started, resumed, stopped and watched from a
 terminal on the machine (`agent-boot launch`, `resume`, `stop`, `attach`),
 each one pops up in a terminal window when you're logged into the desktop,
-and `--browser` gives the agent a Chrome window to drive; the eumaeus
-client follows, in the order of [docs/01](docs/01-overview.md). The documents in [`docs/`](docs/README.md)
+`--browser` gives the agent a Chrome window to drive, and `--prompt` gives it
+its first message. The eumaeus client is built and off by default
+(`agent-boot enroll`, then `[eumaeus] enabled`); v0.1.0 follows, in the order
+of [docs/01](docs/01-overview.md). The documents in [`docs/`](docs/README.md)
 decide what the program does and, just as importantly, what it does not.
 
 ## Installing

@@ -219,3 +219,33 @@ func TestTheOpeningPromptComesLastAfterDashDash(t *testing.T) {
 		t.Errorf("no prompt, but argv = %q", cmd.Argv)
 	}
 }
+
+// TestLoggedInIsClaudeCodesOwnAnswer runs a claude that answers `auth status`
+// as 2.1.332 does, email and all, and then one that is logged out.
+func TestLoggedInIsClaudeCodesOwnAnswer(t *testing.T) {
+	for _, tc := range []struct {
+		status string
+		want   bool
+	}{
+		{`{"loggedIn": true, "authMethod": "claude.ai", "email": "someone@example.com"}`, true},
+		{`{"loggedIn": false}`, false},
+		{`not json`, false},
+	} {
+		f := newFixture(t)
+		claude := f.installClaude()
+
+		script := "#!/bin/sh\ncase \"$1\" in\n--version) echo '2.1.332 (Claude Code)' ;;\nauth) echo '" + tc.status + "' ;;\nesac\n"
+		if err := os.WriteFile(claude, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		caps := New(Config{Home: f.home}).Check(t.Context())
+		if caps.LoggedIn != tc.want || caps.Version != "2.1.332" {
+			t.Errorf("%s: %+v", tc.status, caps)
+		}
+
+		if !tc.want && !strings.Contains(caps.Problem, "isn't logged in") {
+			t.Errorf("%s: problem = %q", tc.status, caps.Problem)
+		}
+	}
+}

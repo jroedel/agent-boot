@@ -46,7 +46,11 @@ type Driver interface {
 - `Capabilities` is reported in the inventory, so the phone can say "the
   laptop has no Claude Code" instead of letting a launch fail. It includes
   the agent's version, whether it is logged in, the permission modes allowed
-  on this machine, and whether this driver can resume.
+  on this machine and the default one, whether this driver can resume, and
+  whether it takes an opening prompt from the phone. For Claude Code,
+  "logged in" is `claude auth status --json`, Claude Code's own answer,
+  asked at most once a minute. Only its `loggedIn` field is read; the same
+  output carries the account's email address, which is never kept or sent.
 - `LaunchSpec` holds a folder (already checked to be in the inventory, see
   [07](07-security.md)), a session name, a permission mode, the companions
   the runner has already made ready, and an optional opening prompt, which

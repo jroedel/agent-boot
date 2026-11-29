@@ -16,7 +16,7 @@ exclude   = []                         # globs never treated as folders
 include   = []                         # paths always treated as folders
 
 [eumaeus]
-enabled = false                        # on once eumaeus serves its side (docs/05)
+enabled = false                        # on after `agent-boot enroll <code>` (docs/05)
 
 [drivers.claude-code]
 enabled = true

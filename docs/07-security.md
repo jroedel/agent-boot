@@ -75,9 +75,10 @@ which before took the Claude account. What still limits it:
 - **It is conversation, so it is treated as conversation**: never logged,
   never in the inventory, never in the started-sessions file.
 
-Eumaeus carrying a prompt at all is proposed in
-[eumaeus#343](https://github.com/jroedel/eumaeus/issues/343); its contract
-says today that prompts never cross its API.
+Eumaeus accepted carrying it ([eumaeus#343](https://github.com/jroedel/eumaeus/issues/343)):
+owner-only, at most 8192 bytes, refused for a machine that doesn't report
+`opening_prompt`, sent to the machine only in the answer to its claim and
+cleared on eumaeus as the claim is recorded. Eumaeus never logs it either.
 
 ## Trusting a folder is my decision
 
