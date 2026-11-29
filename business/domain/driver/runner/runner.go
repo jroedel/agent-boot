@@ -77,6 +77,12 @@ type Config struct {
 	// Drivers are the enabled drivers, by name.
 	Drivers map[string]Policy
 
+	// OnStarted, when set, is called after a session came up, whether a
+	// person or the phone asked for it: it opens the window at the desk
+	// (docs/04, "Seeing it at the desk"). It must not fail the launch, so it
+	// returns nothing.
+	OnStarted func(ctx context.Context, res Result)
+
 	// ReadyTimeout bounds the wait for an agent to come up; 45 s by
 	// default, which covers answering a trust prompt on a slow start.
 	ReadyTimeout time.Duration
@@ -96,6 +102,7 @@ type Runner struct {
 // terminal is the part of tmux the runner uses; a test supplies its own.
 type terminal interface {
 	Up(ctx context.Context) bool
+	HasSession(ctx context.Context) bool
 	NewWindow(ctx context.Context, name, dir string, argv []string) (tmux.Window, error)
 	Screen(ctx context.Context, window string) (string, error)
 	Tail(ctx context.Context, window string, lines int) (string, error)
@@ -165,6 +172,7 @@ type Resume struct {
 // Result is a session that came up.
 type Result struct {
 	driver.Started
+	ID     string `json:"id"` // the short ID naming the scope, which attach and stop also take
 	Folder string `json:"folder"`
 	Window string `json:"window"`
 }
@@ -285,7 +293,8 @@ func (r *Runner) StartedSession(sessionID string) bool {
 // AttachTarget is the window to show for key (a name or an ID), or "" for
 // none in particular; it fails when there is no session to show.
 func (r *Runner) AttachTarget(ctx context.Context, key string) (string, error) {
-	if !r.term.Up(ctx) {
+	// The server outlives its last session, so ask for the session.
+	if !r.term.HasSession(ctx) {
 		return "", driver.Refusef("No sessions are running on %s.", r.cfg.Machine)
 	}
 
@@ -546,7 +555,13 @@ func (r *Runner) run(ctx context.Context, p Policy, cmd driver.Command, name str
 
 	r.cfg.Log.Info("session started", "driver", p.Driver.Name(), "unit", unit, "session_id", started.SessionID)
 
-	return Result{Started: started, Folder: cmd.Dir, Window: win.ID}, nil
+	res := Result{Started: started, ID: id, Folder: cmd.Dir, Window: win.ID}
+
+	if r.cfg.OnStarted != nil {
+		r.cfg.OnStarted(context.WithoutCancel(ctx), res)
+	}
+
+	return res, nil
 }
 
 // waitReady watches the window until the driver says the agent is up,

@@ -99,6 +99,7 @@ func usage(w io.Writer) {
                                         continue a session, in the folder it ran in
   agent-boot stop <session-id or name>  stop a session agent-boot started
   agent-boot attach [name]              show the sessions' terminals in this terminal
+  agent-boot attach --new-window        open a terminal window showing them, if any are running
   agent-boot version                    version, system, Go, and the update key's fingerprint
   agent-boot update [--check|--forget]  install a newer release now, or only say whether there is one
 `)

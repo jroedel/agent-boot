@@ -80,7 +80,7 @@ func (f sessionFlags) open(stderr io.Writer) (config, wiring, error) {
 		level = slog.LevelDebug
 	}
 
-	return cfg, wire(cfg, dirs, logger.New(quiet{stderr}, level)), nil
+	return cfg, wire(cfg, dirs, *f.config, logger.New(quiet{stderr}, level)), nil
 }
 
 func launchCommand(args []string, stdout, stderr io.Writer) int {
@@ -214,6 +214,7 @@ func stopCommand(args []string, stdout, stderr io.Writer) int {
 // the terminal it runs in becomes the sessions' terminal.
 func attachCommand(args []string, stderr io.Writer) int {
 	f := newSessionFlags("attach", stderr)
+	newWindow := f.fs.Bool("new-window", false, "open the sessions in a new terminal window, if any are running (what desktop login runs)")
 
 	pos, err := f.parse(args)
 	if err != nil {
@@ -229,6 +230,15 @@ func attachCommand(args []string, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, "agent-boot:", err)
 		return 1
+	}
+
+	if *newWindow {
+		if err := openWindow(context.Background(), cfg, *f.config, w); err != nil {
+			fmt.Fprintln(stderr, "agent-boot:", err)
+			return 1
+		}
+
+		return 0
 	}
 
 	key := ""

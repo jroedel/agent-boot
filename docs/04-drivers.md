@@ -239,10 +239,16 @@ stopped from the phone ([07](07-security.md)).
   never stops the session. When nobody is logged into the desktop, nothing
   happens and the launch succeeds as usual. Opening the window is extra, so
   if it fails, that is logged and doesn't fail the launch.
-- **At desktop login** (optional), the installer can add
-  `~/.config/autostart/agent-boot-attach.desktop`. It opens one terminal
-  running `agent-boot attach`, so sessions started while nobody was
-  logged in are on the screen too.
+- **At desktop login** (`autostart_attach`),
+  `~/.config/autostart/agent-boot-attach.desktop` runs
+  `agent-boot attach --new-window`. That opens one terminal showing the
+  sessions if any are running, and nothing if none are, so sessions started
+  while nobody was logged in are on the screen too. The service writes or
+  removes the entry to match the config at every start, rather than the
+  installer writing it once, because an update never reruns the installer.
+- **The pop-up shows its own session.** It runs `agent-boot attach <id>`
+  with the session's short ID, as a transient unit named
+  `agent-boot-desk-<id>`.
 - `agent-boot attach [name]` is what both of those run, and what a person
   types. It joins the shared server through a **grouped session**
   (`tmux -S … new-session -t agents`, removed when its window closes) and selects that session's window if a name is given. With
@@ -261,8 +267,12 @@ overrides both, and `popup_on_launch` can turn the pop-up off.
 Tested 2026-11-28: `systemd-run --user --collect -- gnome-terminal --wait --
 tmux -L … new-session -t agents …`, started from the user's systemd manager,
 opened a window on the GNOME Wayland desktop, attached to its own grouped
-session. That test named `gnome-terminal`. Going through `xdg-terminal-exec`
-still has to be checked when the runner is built.
+session. Then, through the code: a launch from a development config opened
+the default terminal through `xdg-terminal-exec` (Ptyxis), attached to the
+new session's window in a grouped session of its own, and
+`attach --new-window` opened a second one. The terminal hands its window to
+its own running instance and exits, so the transient unit is gone at once
+and the window belongs to the terminal alone.
 
 The window at the desk and the phone drive the same session, and either one
 can type. **What matters is that work can carry on at the machine as soon

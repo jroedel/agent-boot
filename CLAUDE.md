@@ -26,8 +26,8 @@ issues and pull requests, never as a side effect of a task here.
 
 **This project is being built** milestone by milestone, in the order given
 in [`docs/01-overview.md`](docs/01-overview.md), "Order of work". The skeleton,
-push to deploy, the inventory and the runner with the Claude Code driver
-are in place; the desk pop-up, the browser companion and the eumaeus client
+push to deploy, the inventory, the runner with the Claude Code driver and
+the desk pop-up are in place; the browser companion and the eumaeus client
 follow.
 
 The rules below come from the sibling projects (reconcile-checks, sum-app,

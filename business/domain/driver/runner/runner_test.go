@@ -101,6 +101,8 @@ type fakeTerm struct {
 
 func (t *fakeTerm) Up(context.Context) bool { return true }
 
+func (t *fakeTerm) HasSession(context.Context) bool { return t.argv != nil }
+
 func (t *fakeTerm) NewWindow(_ context.Context, _, dir string, argv []string) (tmux.Window, error) {
 	t.argv, t.dir = argv, dir
 	return tmux.Window{ID: "@7", PID: 4242}, nil
@@ -458,5 +460,38 @@ func TestLastLinesKeepsWhatIsWorthReading(t *testing.T) {
 	got := lastLines("a\n\n────\n│ │\nb\n"+strings.Repeat("x", 300)+"\nc", 3)
 	if len(got) != 3 || got[0] != "b" || len([]rune(got[1])) != 201 || got[2] != "c" {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestAttachNeedsASession(t *testing.T) {
+	rg := newRig(t, &fakeDriver{trusted: true, ready: true})
+
+	if _, err := rg.r.AttachTarget(t.Context(), ""); err == nil {
+		t.Error("attach went ahead with no session")
+	}
+
+	res, err := rg.r.Launch(t.Context(), Launch{Driver: "fake", Folder: rg.folder})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if w, err := rg.r.AttachTarget(t.Context(), res.ID); err != nil || w != "@7" {
+		t.Errorf("window %q, err %v", w, err)
+	}
+}
+
+func TestOnStartedHearsOfEverySessionThatCameUp(t *testing.T) {
+	rg := newRig(t, &fakeDriver{trusted: true, ready: true})
+
+	var heard []Result
+	rg.r.cfg.OnStarted = func(_ context.Context, res Result) { heard = append(heard, res) }
+
+	res, err := rg.r.Launch(t.Context(), Launch{Driver: "fake", Folder: rg.folder})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(heard) != 1 || heard[0].ID != res.ID || res.ID == "" {
+		t.Errorf("heard %+v for %+v", heard, res)
 	}
 }
