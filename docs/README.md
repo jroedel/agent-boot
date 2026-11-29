@@ -23,7 +23,8 @@ how it reaches a machine and stays healthy there.
 | **Later** | | |
 | [10 Later](10-later.md) | Ideas that were considered and kept out, so scope doesn't creep | outline |
 | **Proposals** | | |
-| [Eumaeus issue (draft)](proposals/eumaeus-issue.md) | The text of the issue for `jroedel/eumaeus`, posted only once it is approved | draft |
+| [Eumaeus design](proposals/eumaeus-design.md) | How we imagine eumaeus could build its side: a server-keyed vault, code layout, cheap polls, the tools | proposal |
+| [Eumaeus issue](proposals/eumaeus-issue.md) | The text of the issue filed on `jroedel/eumaeus` | filed |
 
 Status is one of **outline** (headings and what is known), **drafting**
 (being worked through), or **agreed** (signed off).

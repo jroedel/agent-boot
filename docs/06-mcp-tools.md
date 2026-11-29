@@ -24,7 +24,7 @@ They follow eumaeus's conventions:
 - **Arguments:** none.
 - **Returns, for each machine:**
   - `machine` (name);
-  - `online` (seen within about two heartbeats) and `last_seen_at`;
+  - `online` (seen within about the last two minutes) and `last_seen_at`;
   - `agent_boot_version`;
   - `drivers`, each with its name, version, logged-in state, allowed
     permission modes and the companions it can use;

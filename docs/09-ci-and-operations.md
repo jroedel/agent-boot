@@ -69,7 +69,7 @@ One answer to "is this machine all right?", built from local state only:
 ```
 agent-boot v0.4.2 linux/amd64 (key 3f9a…)
 machine   desk, enrolled (token …k3f9)
-eumaeus   last heartbeat 12s ago, polling every 30s
+eumaeus   last request poll 3s ago (every 5s), heartbeat 41s ago
 inventory 61 folders, 2 running, 14 resumable; sent 3m ago
 drivers   claude-code 2.1.332, logged in
 updates   checked 41m ago, up to date

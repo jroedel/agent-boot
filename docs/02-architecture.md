@@ -46,17 +46,17 @@ start
  ├─ probation / rollback check            (before anything else is wired up; 08)
  ├─ load config (unknown key = error), open state dir, take the lock
  └─ loop
-     ├─ GET  /machines/me                 heartbeat; tells us poll_after_seconds and what eumaeus serves
-     ├─ if inventory changed or is stale: PUT inventory
-     ├─ GET  requests (long-poll if served) → for each: claim → driver → report result → rescan → PUT inventory
-     ├─ hourly: self-update check         (may exit 75 for systemd to restart into the new version)
-     └─ sleep poll_after_seconds
+     ├─ every ~5 s:  GET requests (ETag)  → for each: claim → runner/driver → report result → rescan → PUT inventory
+     ├─ every ~60 s: GET /machines/me     heartbeat; what eumaeus serves (api.serves)
+     ├─ if inventory changed or 15 min stale: PUT inventory
+     └─ hourly: self-update check         (may exit 75 for systemd to restart into the new version)
 ```
 
-**Eumaeus sets the pace.** The interval comes from `poll_after_seconds` in
-each heartbeat, as in the backup fleet API. The local config can only make
-it longer, never shorter. How quickly a phone request is picked up is
-discussed in [05](05-eumaeus-api.md).
+**agent-boot sets the pace.** Eumaeus holds no opinion about when a client
+asks it anything (its Decision 27). So the intervals are ours: about every
+5 seconds for requests, because a person on a phone is waiting, and slower
+for everything else. Each request poll is cheap on eumaeus's side
+([05](05-eumaeus-api.md), "How fast a phone request is picked up").
 
 **One request at a time.** Requests are handled in order, one at a time. A
 launch takes seconds and the user is one person, so concurrency would buy
@@ -102,7 +102,7 @@ business/domain/inventory/inventorybus/ folders + sessions → a snapshot and it
 business/domain/driver/                 the Driver interface and the runner (tmux window + scope) all drivers share ([04])
 business/domain/driver/claudecode/      the Claude Code driver
 business/domain/companion/browser/      the browser companion: make sure Chrome is up before an agent that wants it ([04])
-business/sdk/eumaeus/                   the client for /api/agents/v1 ([05])
+business/sdk/eumaeus/                   the client for /api/dispatch/v1 (working name; [05])
 foundation/                             no domain words: selfupdate, logger, lockfile, paths, gitinfo, systemd, tmux, web (healthz)
 docs/                                   the reasoning that does not fit in a comment
 scripts/                                build, release, release key, release version, self-update e2e
