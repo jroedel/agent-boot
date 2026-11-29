@@ -145,6 +145,8 @@ func daemon(ctx context.Context, configPath string, firstCheck time.Duration, st
 	scans := time.NewTicker(scanEvery)
 	defer scans.Stop()
 
+	updateFailures := 0
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -155,14 +157,22 @@ func daemon(ctx context.Context, configPath string, firstCheck time.Duration, st
 		case <-scans.C:
 			inv.scan(ctx)
 		case <-updates.C:
-			if checkForUpdate(ctx, log, u) {
+			installed, err := checkForUpdate(ctx, log, u)
+			if installed {
 				stopServing()
 				<-errs
 
 				return errUpdated
 			}
 
-			updates.Reset(updateCheckEvery)
+			if err != nil {
+				updateFailures++
+				log.Warn("checking for an update failed", "retry_in", nextUpdateCheck(updateFailures), "err", err)
+			} else {
+				updateFailures = 0
+			}
+
+			updates.Reset(nextUpdateCheck(updateFailures))
 		}
 	}
 }

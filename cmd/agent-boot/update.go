@@ -51,6 +51,30 @@ const updateExitCode = 75
 // docs/08, and an hour is far inside GitHub's unauthenticated rate limit.
 const updateCheckEvery = time.Hour
 
+// updateRetryAfter is the wait after a check that failed, doubling with each
+// failure in a row up to updateCheckEvery. A failure is nearly always the
+// network (a DNS lookup that timed out, a laptop just woken), and waiting a
+// whole hour after one broke the promise of "within the hour" on the first
+// machine. Doubling keeps a machine that is offline for a day from asking
+// every five minutes all day: 5, 10, 20, 40, then hourly.
+const updateRetryAfter = 5 * time.Minute
+
+// nextUpdateCheck is how long to wait after failures failed checks in a row.
+func nextUpdateCheck(failures int) time.Duration {
+	if failures <= 0 {
+		return updateCheckEvery
+	}
+
+	wait := updateRetryAfter
+	for range failures - 1 {
+		if wait *= 2; wait >= updateCheckEvery {
+			return updateCheckEvery
+		}
+	}
+
+	return wait
+}
+
 // errUpdated ends the daemon so that systemd starts the version now on disk.
 var errUpdated = errors.New("a different version is on the disk now")
 
@@ -202,10 +226,11 @@ func superviseLastUpdate(ctx context.Context, log *slog.Logger) (*selfupdate.Upd
 }
 
 // checkForUpdate asks for a newer release and installs it. It reports true
-// when one was installed, which ends the daemon with updateExitCode.
-func checkForUpdate(ctx context.Context, log *slog.Logger, u *selfupdate.Updater) bool {
+// when one was installed, which ends the daemon with updateExitCode, and an
+// error when the check itself failed and should be tried again soon.
+func checkForUpdate(ctx context.Context, log *slog.Logger, u *selfupdate.Updater) (bool, error) {
 	if u == nil {
-		return false
+		return false, nil
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
@@ -217,18 +242,17 @@ func checkForUpdate(ctx context.Context, log *slog.Logger, u *selfupdate.Updater
 	case errors.Is(err, selfupdate.ErrNoKey):
 		// Said once at start; not worth a line an hour. A development build
 		// gets no error at all: Latest declines to ask for it.
-		return false
+		return false, nil
 	case errors.Is(err, selfupdate.ErrNoRelease):
 		log.Info("no release to install yet", "err", err)
-		return false
+		return false, nil
 	case err != nil:
-		log.Warn("checking for an update failed; trying again in an hour", "err", err)
-		return false
+		return false, err
 	case !ok:
-		return false
+		return false, nil
 	}
 
 	log.Info("installed a newer release; exiting so systemd starts it", "now", rel.Version)
 
-	return true
+	return true, nil
 }

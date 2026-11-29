@@ -137,7 +137,9 @@ reconcile-checks and sion-backup do.
 ## Updating itself
 
 **When:** at start, then hourly (sion-backup's `updateCheckEvery`), plus
-`agent-boot update`. An update never interrupts a request in progress. It
+`agent-boot update`. A check that fails, nearly always because of the
+network, is tried again after 5 minutes, then 10, 20 and 40, then hourly
+again, so a passing DNS failure doesn't cost a whole hour. An update never interrupts a request in progress. It
 waits until the request has been handled and its result reported.
 
 **How**, in reconcile-checks' order (`foundation/selfupdate`, copied):
