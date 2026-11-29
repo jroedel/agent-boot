@@ -208,7 +208,10 @@ jobs:
           A machine that already runs agent-boot updates itself to this
           release within the hour. Nothing to do.
 
-          On a new machine, see `deploy/linux/install.sh` in the repository
+          On a new machine, as the person who uses Claude Code there:
+          download `agent-boot-linux-amd64` (or `-arm64`), `chmod +x` it, and
+          run it. It installs itself in `~/.local/bin`, writes its config,
+          and starts as a systemd user service
           (docs/08-install-update-and-releases.md, "Installing").
 
           `SHA256SUMS` lists every file's hash, and `SHA256SUMS.sig` is its

@@ -49,7 +49,7 @@ jobs:
         run: make actionlint
 
       - name: the shell scripts
-        run: shellcheck deploy/linux/install.sh scripts/go-test scripts/sym scripts/selfupdate-e2e/run scripts/selfupdate-e2e/run-case scripts/selfupdate-e2e/supervise
+        run: shellcheck scripts/go-test scripts/sym scripts/selfupdate-e2e/run scripts/selfupdate-e2e/run-case scripts/selfupdate-e2e/supervise
 
       - name: every target system builds
         run: make cross

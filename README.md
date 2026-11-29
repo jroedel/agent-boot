@@ -37,9 +37,24 @@ proposes and adapts; see [docs/05](docs/05-eumaeus-api.md).
 
 ## Status
 
-**Docs first.** Nothing is built yet. The documents in [`docs/`](docs/README.md)
-decide what the program does and, just as importantly, what it does not. The
-scaffolding starts once they are agreed.
+**Being built.** The self-updating daemon is released; the inventory, the
+Claude Code driver and the eumaeus client follow, in the order of
+[docs/01](docs/01-overview.md). The documents in [`docs/`](docs/README.md)
+decide what the program does and, just as importantly, what it does not.
+
+## Installing
+
+On the machine, as the person who uses Claude Code there (no sudo):
+
+```sh
+curl -fLO https://github.com/jroedel/agent-boot/releases/latest/download/agent-boot-linux-amd64
+chmod +x agent-boot-linux-amd64
+./agent-boot-linux-amd64
+```
+
+It installs itself in `~/.local/bin`, asks where your projects are, and
+starts as a systemd user service. From then on it updates itself within the
+hour of every release. `agent-boot uninstall` removes it.
 
 ## Where to read next
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func writeConfig(t *testing.T, body string) string {
+func configFile(t *testing.T, body string) string {
 	t.Helper()
 
 	path := filepath.Join(t.TempDir(), "config.toml")
@@ -31,34 +31,34 @@ func TestTheExampleConfigLoads(t *testing.T) {
 }
 
 func TestAnUnknownKeyStopsTheProgram(t *testing.T) {
-	_, err := loadConfig(writeConfig(t, "roots = [\"/opt/projects\"]\nrots = [\"/x\"]\n"))
+	_, err := loadConfig(configFile(t, "roots = [\"/opt/projects\"]\nrots = [\"/x\"]\n"))
 	if err == nil || !strings.Contains(err.Error(), "rots") {
 		t.Fatalf("err = %v, want one naming the unknown key", err)
 	}
 }
 
 func TestAnUnknownKeyInATableStopsTheProgram(t *testing.T) {
-	_, err := loadConfig(writeConfig(t, "roots = [\"/opt/projects\"]\n[drivers.claude-code]\nenabld = true\n"))
+	_, err := loadConfig(configFile(t, "roots = [\"/opt/projects\"]\n[drivers.claude-code]\nenabld = true\n"))
 	if err == nil || !strings.Contains(err.Error(), "enabld") {
 		t.Fatalf("err = %v, want one naming the unknown key", err)
 	}
 }
 
 func TestRootsAreRequired(t *testing.T) {
-	if _, err := loadConfig(writeConfig(t, "max_depth = 2\n")); err == nil {
+	if _, err := loadConfig(configFile(t, "max_depth = 2\n")); err == nil {
 		t.Fatal("a config without roots loaded")
 	}
 }
 
 func TestARelativeRootIsRefused(t *testing.T) {
-	if _, err := loadConfig(writeConfig(t, "roots = [\"projects\"]\n")); err == nil {
+	if _, err := loadConfig(configFile(t, "roots = [\"projects\"]\n")); err == nil {
 		t.Fatal("a relative root was accepted")
 	}
 }
 
 func TestTheDefaultModeMustBeAllowed(t *testing.T) {
 	body := "roots = [\"/opt/projects\"]\n[drivers.claude-code]\nallowed_permission_modes = [\"plan\"]\ndefault_permission_mode = \"acceptEdits\"\n"
-	if _, err := loadConfig(writeConfig(t, body)); err == nil {
+	if _, err := loadConfig(configFile(t, body)); err == nil {
 		t.Fatal("a default mode outside the allowed list was accepted")
 	}
 }

@@ -17,25 +17,45 @@ Read the pull request a rule came from before changing it.
 
 ## Installing
 
-`deploy/linux/install.sh`, run as the user (it refuses to run under
-`sudo`):
+**The program installs itself**, as reconcile-checks does. On a new machine,
+as the person who uses Claude Code there (never with sudo):
 
-1. Downloads the latest release's `agent-boot-linux-amd64` and `SHA256SUMS`
-   (and `.sig`), verifies them, and installs the binary to
-   `~/.local/bin/agent-boot`.
-2. Writes `~/.config/agent-boot/config.toml` from the example, if there
-   isn't one, and stops so a person can set `roots` and `machine_name`.
-3. Installs `~/.config/systemd/user/agent-boot.service` and
-   `agent-boot-tmux.service`, runs `systemctl --user daemon-reload`, then
-   `enable --now` for both. If asked, it also installs the autostart entry
-   that opens `agent-boot attach` at desktop login
-   ([04](04-drivers.md), "Seeing it at the desk").
-4. Runs `loginctl enable-linger "$USER"`. Without linger, the user's systemd
-   manager stops when the last login ends, and a machine that is switched on
-   but not logged into would never pick up a request. That machine is
-   exactly the case this tool is for.
-5. Checks that `tmux` and each enabled driver's agent (`claude`) are on the
-   unit's PATH, and says what to install if not.
+1. Download `agent-boot-linux-amd64` (or `-arm64`) from the latest GitHub
+   release. Optionally check it against `SHA256SUMS`
+   (`sha256sum -c --ignore-missing SHA256SUMS`).
+2. `chmod +x` it and run it, with no arguments.
+
+A release run that way, from anywhere other than `~/.local/bin`, installs
+itself:
+
+1. It copies itself to `~/.local/bin/agent-boot`, where it can replace itself
+   when it updates. A newer copy already there is kept.
+2. If there is no config, it writes `~/.config/agent-boot/config.toml` (0600)
+   from the example built into it, with `machine_name` set to the hostname.
+   At a terminal it asks where the projects are, suggesting the folders that
+   exist out of `/opt/projects`, `~/projects`, `~/code`, `~/src` and
+   `~/work`. Without a terminal it takes those folders. `--roots` answers in
+   advance. An existing config is kept as it is.
+3. It checks that `tmux` and `claude` are on the PATH, and says what is
+   missing.
+4. It writes `~/.config/systemd/user/agent-boot.service`, pointed at the
+   installed program, then runs `daemon-reload`, `enable` and `restart`.
+   A config without roots gets the unit installed but not started.
+5. It turns on lingering (`loginctl enable-linger`). Without it, the user's
+   systemd manager stops when the last login ends, and a machine that is
+   switched on but not logged into would never pick up a request, which is
+   exactly the case this tool is for. If the machine's policy refuses, it
+   prints the command for an administrator.
+
+`agent-boot install` does all of this on purpose, and is safe to run again.
+A development build (anything but a strict vX.Y.Z) never installs itself on
+a bare run; it prints its usage instead.
+
+Then **enrollment**: the admin mints a one-time code on eumaeus
+([05](05-eumaeus-api.md)), and on the machine a person runs
+`agent-boot enroll <code>`. The token is written 0600 and the unit picks it
+up on its next loop. The code is the only thing ever typed. Nothing secret
+goes into the config.
 
 **Nothing here needs root**, and nothing may. The account the agents run
 under is often not an administrator (on the first machine it isn't): the
@@ -48,12 +68,6 @@ administrator, once:
   (`org.freedesktop.login1.set-self-linger`; true on the first machine). If
   a machine's policy refuses, the installer prints the exact command for an
   administrator: `sudo loginctl enable-linger <user>`.
-
-Then **enrollment**: the admin mints a one-time code on eumaeus
-([05](05-eumaeus-api.md)), and on the machine a person runs
-`agent-boot enroll <code>`. The token is written 0600 and the unit picks it
-up on its next loop. The code is the only thing ever typed. Nothing secret
-goes into the config.
 
 ### The unit
 
@@ -169,8 +183,8 @@ A person makes it once, before the first release. Agents never touch it.
 ## Uninstalling
 
 `agent-boot uninstall` disables and removes the unit and the binary. It
-keeps the config and the token, says where they are, and never stops running
-sessions. Revoking the machine is done on eumaeus.
+keeps the config and the state (the token among it), says where they are,
+and never stops running sessions. Revoking the machine is done on eumaeus.
 
 ## Testing it
 
@@ -178,6 +192,7 @@ sessions. Revoking the machine is done on eumaeus.
 network with no way out, with a throwaway key. The `update` command meets
 every kind of broken release (wrong hash, truncated, unsigned, wrongly
 signed, a pre-release, a draft, a downgrade, a folder it can't write). The
+first run installs a downloaded release (`first-run`). The
 daemon runs under `scripts/selfupdate-e2e/supervise`, which restarts it as
 `Restart=always` does: it installs a good release, exits 75 and comes back
 as it; and a release that crashes at every start is rolled back at the
@@ -196,7 +211,7 @@ previous published release against the candidate, signed with the real key.
 
 - Is linux/amd64 the only target for now, or is linux/arm64 wanted for a
   Raspberry Pi or ARM laptop?
-- Should the install script also do the enrollment, by taking the code as
+- Should `agent-boot install` also do the enrollment, by taking the code as
   an argument?
 - Probation passes on the first eumaeus heartbeat or on local health when
   eumaeus is down. Is that the right definition of "the new version works"?
