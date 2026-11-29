@@ -226,10 +226,9 @@ had missed, each now fixed and checked by the fake as well:
 All the questions this document put to eumaeus are answered above. What is
 left is ours:
 
-- A folder created on the machine can't be launched from the phone until
-  the next scan, up to 5 minutes later. Is that worth a faster scan, or a
-  scan when a launch for an unknown folder is refused? (The refusal happens
-  on eumaeus, so the machine never hears of it.)
+- *Settled (2026-11-29):* a folder created on the machine can be launched
+  from the phone after the next scan, up to 5 minutes later. That wait is
+  fine; no faster scan.
 
 **MCP results are text.** Every eumaeus tool returns readable text
 (`mcp.Done`): the answer on the first line, and the session URL on its own
