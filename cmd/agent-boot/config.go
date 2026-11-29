@@ -157,10 +157,13 @@ func (c config) check() error {
 }
 
 // defaultResumableMaxAge is how old a resumable session may be and still be
-// listed, when the config doesn't say (docs/03).
-const defaultResumableMaxAge = 30 * 24 * time.Hour
+// listed, or resumed through agent-boot, when the config doesn't say
+// (docs/03). Two weeks: people discuss sensitive things with agents, and an
+// old session's title, and the ability to reopen it from a phone, shouldn't
+// outlive the work. Running sessions are always listed.
+const defaultResumableMaxAge = 14 * 24 * time.Hour
 
-// parseAge reads an age such as "30d", "12h" or "90m". Go's durations have no
+// parseAge reads an age such as "14d", "12h" or "90m". Go's durations have no
 // days, and days are what a person means here. Empty is the default.
 func parseAge(s string) (time.Duration, error) {
 	if s == "" {
@@ -170,7 +173,7 @@ func parseAge(s string) (time.Duration, error) {
 	if days, ok := strings.CutSuffix(s, "d"); ok {
 		n, err := strconv.Atoi(days)
 		if err != nil || n <= 0 {
-			return 0, fmt.Errorf("%q is not a number of days, like \"30d\"", s)
+			return 0, fmt.Errorf("%q is not a number of days, like \"14d\"", s)
 		}
 
 		return time.Duration(n) * 24 * time.Hour, nil
@@ -178,7 +181,7 @@ func parseAge(s string) (time.Duration, error) {
 
 	d, err := time.ParseDuration(s)
 	if err != nil || d <= 0 {
-		return 0, fmt.Errorf("%q is not an age, like \"30d\" or \"12h\"", s)
+		return 0, fmt.Errorf("%q is not an age, like \"14d\" or \"12h\"", s)
 	}
 
 	return d, nil

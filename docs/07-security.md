@@ -106,7 +106,9 @@ it. The server can't turn it on for a machine that hasn't.
 Only the inventory ([03](03-inventory.md)) and request results:
 - folder paths and names, git branches and commit times;
 - session IDs, titles (unless `send_titles = false`), states, statuses and
-  timestamps;
+  timestamps, for running sessions and for closed ones inside
+  `resumable_max_age` (14 days unless set) only. An older session can't be
+  seen or resumed from the phone ([03](03-inventory.md), "Resumable");
 - the machine's name, OS, architecture, agent-boot version, and each
   driver's version and logged-in state;
 - on failure, the one-sentence error and, for a launch that didn't come up,

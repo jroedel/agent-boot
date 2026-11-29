@@ -131,7 +131,17 @@ From each file, agent-boot reads:
   timestamps are not reliably in order).
 
 A session is resumable when its file exists, no running process holds it,
-and its last activity is within `resumable_max_age` (default 30 days).
+and its last activity is within `resumable_max_age` (default 14 days).
+
+**The window is a limit, not only a filter for the list.** People discuss
+sensitive things with agents. A closed session older than the window is not
+in the inventory, so neither its title nor its ID leaves the machine, and
+eumaeus forgets it at the next inventory, which replaces the last one
+whole. It can't be resumed through agent-boot either, from the phone or
+with `agent-boot resume` at the desk, because a resume looks the session up
+through the same window. Claude Code itself can still resume it at the
+desk. Running sessions are always listed, whatever their age. A machine can
+shorten the window, or lengthen it, with `resumable_max_age` ("7d", "48h").
 Sub-agent transcripts (`<sessionId>/subagents/`) are not sessions and are
 never listed.
 
@@ -162,7 +172,8 @@ sent.** Titles are the one piece of conversation-derived text that is
 reported. They are short, and they are the minimum that makes "pick up
 yesterday's session" possible. A machine can turn them off
 (`send_titles = false`), and the phone then sees the folder, branch and age
-only.
+only. Either way, only sessions inside `resumable_max_age` (14 days unless
+set) are reported at all.
 
 ## Sending it
 
@@ -202,8 +213,9 @@ built to fit them:
 
 ## Open questions
 
-- Is 30 days the right default for `resumable_max_age`, and should there be a
-  per-folder cap (for example the 10 newest) as well?
+- *Settled (2026-11-29):* `resumable_max_age` defaults to 14 days, as a
+  limit on what can be seen and resumed from the phone. Should there also be
+  a per-folder cap (for example the 10 newest)?
 - Should a folder with no git repository and no history ever be listable,
   for example a fresh directory created by hand?
 - Background sessions (`claude --bg`) may not write a `sessions/<pid>.json`
