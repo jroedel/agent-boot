@@ -259,13 +259,27 @@ jobs:
         run: |
           version=${{ steps.version.outputs.version }}
 
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-                 --jq ".[] | select(.tag_name == \"$version\" and .draft) | .id" | head -1)
-
-          [ -n "$id" ] || { echo "::error::no draft for $version"; exit 1; }
-
-          gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --paginate --jq '.[].name' | sort > "$RUNNER_TEMP/attached.txt"
+          # GitHub's list of releases catches up with a new draft a moment
+          # after it is created: v0.0.1's first run looked 10 ms after the
+          # draft was made and found nothing. So it asks again, for up to a
+          # minute, before calling the draft missing or incomplete; the list
+          # of attached files can lag the same way.
           find dist -maxdepth 1 -type f -printf '%f\n' | sort > "$RUNNER_TEMP/built.txt"
+
+          id=""
+          for _ in $(seq 1 20); do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+                   --jq ".[] | select(.tag_name == \"$version\" and .draft) | .id" | head -1)
+
+            if [ -n "$id" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --paginate --jq '.[].name' | sort > "$RUNNER_TEMP/attached.txt"
+              cmp -s "$RUNNER_TEMP/built.txt" "$RUNNER_TEMP/attached.txt" && break
+            fi
+
+            sleep 3
+          done
+
+          [ -n "$id" ] || { echo "::error::no draft for $version after a minute of asking"; exit 1; }
 
           diff -u "$RUNNER_TEMP/built.txt" "$RUNNER_TEMP/attached.txt" || {
             echo "::error::the draft does not carry what the build made (- built, + attached)"
