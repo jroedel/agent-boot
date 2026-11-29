@@ -39,9 +39,10 @@ proposes and adapts; see [docs/05](docs/05-eumaeus-api.md).
 
 **Being built.** The self-updating daemon and the inventory are released.
 Claude Code sessions can be started, resumed, stopped and watched from a
-terminal on the machine (`agent-boot launch`, `resume`, `stop`, `attach`);
-the pop-up window, the browser companion and the eumaeus client follow, in
-the order of [docs/01](docs/01-overview.md). The documents in [`docs/`](docs/README.md)
+terminal on the machine (`agent-boot launch`, `resume`, `stop`, `attach`),
+and each one pops up in a terminal window when you're logged into the
+desktop; the browser companion and the eumaeus client follow, in the order
+of [docs/01](docs/01-overview.md). The documents in [`docs/`](docs/README.md)
 decide what the program does and, just as importantly, what it does not.
 
 ## Installing

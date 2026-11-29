@@ -38,7 +38,13 @@ type wiring struct {
 	runner *runner.Runner
 }
 
-func wire(cfg config, dirs paths.Dirs, log *slog.Logger) wiring {
+// configFlag is the --config the command was given, "" for the installed
+// config.
+func wire(cfg config, dirs paths.Dirs, configFlag string, log *slog.Logger) wiring {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+
 	home, _ := os.UserHomeDir()
 
 	name := cfg.MachineName
@@ -102,6 +108,7 @@ func wire(cfg config, dirs paths.Dirs, log *slog.Logger) wiring {
 		Roots:      roots,
 		Drivers:    policies,
 		Log:        log,
+		OnStarted:  popup(cfg, configFlag, log),
 		Folders: func(ctx context.Context) ([]runner.Folder, error) {
 			snap, err := inventorybus.Scan(ctx, w.scan, time.Now())
 			if err != nil {
@@ -147,7 +154,7 @@ func inventoryCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	snap, err := inventorybus.Scan(context.Background(), wire(cfg, dirs, nil).scan, time.Now())
+	snap, err := inventorybus.Scan(context.Background(), wire(cfg, dirs, *configPath, nil).scan, time.Now())
 	if err != nil {
 		fmt.Fprintln(stderr, "agent-boot:", err)
 		return 1

@@ -33,7 +33,7 @@ agent-boot inventory         print what would be reported, as JSON, without send
 agent-boot launch <folder>   the driver's launch, run by hand
 agent-boot resume <id>       the driver's resume, run by hand
 agent-boot stop <id>         stop a session it started, run by hand
-agent-boot attach [name]     show the sessions' terminals at the desk (tmux)
+agent-boot attach [name]     show the sessions' terminals at the desk (tmux); --new-window opens a terminal for them
 agent-boot update [--check]  self-update now
 agent-boot version           version, platform, Go version, the release key's fingerprint
 ```
@@ -131,7 +131,7 @@ agent-boot follows XDG:
 | `~/.local/share/agent-boot/` | State: `machine-token` (0600), the last inventory hash, the lock, and `started.json`, the record of sessions this agent-boot started. |
 | `~/.config/systemd/user/agent-boot.service` | The daemon's unit. |
 | `$XDG_RUNTIME_DIR/agent-boot-tmux.sock` | The socket of the shared tmux server that holds every session's terminal. The server runs as a transient unit, `agent-boot-tmux.service`, started when a session needs it, so it has no unit file ([04](04-drivers.md)). |
-| `~/.config/autostart/agent-boot-attach.desktop` | Optional: opens `agent-boot attach` at desktop login. |
+| `~/.config/autostart/agent-boot-attach.desktop` | With `autostart_attach`: opens the sessions' terminals at desktop login, when any are running. The service keeps it in line with the config ([04](04-drivers.md)). |
 | The journal | Logs (`journalctl --user -u agent-boot`). |
 
 The record of sessions agent-boot started matters: it is how `stop` knows
