@@ -67,14 +67,28 @@ listens. Probation uses it, and so can a person at the machine.
 One answer to "is this machine all right?", built from local state only:
 
 ```
-agent-boot v0.4.2 linux/amd64 (key 3f9a…)
-machine   desk, enrolled (token …k3f9)
+agent-boot v0.1.0 linux/amd64 (key:0ff581831c7bedbf)
+service   running, ok v0.1.0, up 2h00m
+machine   desk, enrolled (token …K3F9)
 eumaeus   last request poll 3s ago (every 5s), heartbeat 41s ago
-inventory 61 folders, 2 running, 14 resumable; sent 3m ago
+inventory 61 folders, 2 running, 14 resumable; scanned 2m ago, sent 3m ago
 drivers   claude-code 2.1.332, logged in
-updates   checked 41m ago, up to date
-sessions  started by agent-boot: k3f9 sum-app (running 1h12m)
+updates   checked 41m ago, next in 19m
+sessions  1a2b3c4d sum-app (running 1h12m)
 ```
+
+The daemon and the command are separate processes, so the daemon writes
+what only it knows (when it last reached eumaeus, the last update check)
+to `status.json` in the state directory: on every change, and once a
+minute, never every poll. The command adds what it can find itself: whether
+`/healthz` answers, the token's last four characters, the drivers' versions
+and login, and the sessions in `started.json`. A file rather than a route on
+the loopback listener, because loopback answers every user on the machine
+and the state directory only this one.
+
+**It exits 1 when a person is needed**: the service isn't running, eumaeus
+refused the token, or eumaeus has failed for more than ten minutes. A short
+outage is shown, but is no one's job yet.
 
 ## Diagnosing from afar
 

@@ -68,6 +68,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return daemonCommand(args[1:], stderr)
 	case "enroll":
 		return enrollCommand(args[1:], stdout, stderr)
+	case "status":
+		return statusCommand(args[1:], stdout, stderr)
 	case "launch":
 		return launchCommand(args[1:], stdout, stderr)
 	case "resume":
@@ -96,6 +98,7 @@ func usage(w io.Writer) {
   agent-boot inventory [--config <path>] the folders and sessions it would report, as JSON
   agent-boot daemon [--config <path>]   the service, as systemd runs it
   agent-boot enroll <code>              trade a code from eumaeus's Workbench page for this machine's token
+  agent-boot status [--config <path>]   is this machine all right? (exits 1 when it needs a person)
   agent-boot launch <folder> [--name <name>] [--mode <mode>] [--browser] [--prompt <text>] [--trust]
                                         start a session in a listed folder, under Remote Control
   agent-boot resume <session-id> [--name <name>] [--mode <mode>] [--browser] [--prompt <text>] [--trust]

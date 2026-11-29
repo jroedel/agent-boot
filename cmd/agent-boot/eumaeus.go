@@ -90,21 +90,26 @@ func readToken(dirs paths.Dirs) string {
 	return strings.TrimSpace(string(b))
 }
 
-// writeToken stores the token readable only by this user, replacing the
-// file whole so that the daemon never reads half of one.
+// writeToken stores the token readable only by this user.
 func writeToken(dirs paths.Dirs, token string) error {
-	if err := os.MkdirAll(dirs.Data, 0o700); err != nil {
+	return writePrivate(dirs.Data, tokenFile, []byte(token+"\n"))
+}
+
+// writePrivate writes a file in dir readable only by this user, replacing it
+// whole, so that a reader never sees half of one.
+func writePrivate(dir, name string, data []byte) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 
-	f, err := os.CreateTemp(dirs.Data, tokenFile+".*")
+	f, err := os.CreateTemp(dir, name+".*")
 	if err != nil {
 		return err
 	}
 
 	defer os.Remove(f.Name())
 
-	if _, err := io.WriteString(f, token+"\n"); err != nil {
+	if _, err := f.Write(data); err != nil {
 		f.Close()
 		return err
 	}
@@ -113,13 +118,13 @@ func writeToken(dirs paths.Dirs, token string) error {
 		return err
 	}
 
-	// CreateTemp makes the file 0600 already; said again, because it is the
-	// whole of the token's protection.
+	// CreateTemp makes the file 0600 already; said again, because for the
+	// token it is the whole of its protection.
 	if err := os.Chmod(f.Name(), 0o600); err != nil {
 		return err
 	}
 
-	return os.Rename(f.Name(), filepath.Join(dirs.Data, tokenFile))
+	return os.Rename(f.Name(), filepath.Join(dir, name))
 }
 
 // enrollCommand is `agent-boot enroll <code>`: it trades the one-time code
@@ -213,6 +218,57 @@ type talker struct {
 	// busy is held while a request is being done, so that an update waits
 	// for the result to be sent before the daemon exits.
 	busy sync.Mutex
+
+	// changed is told when the conversation's stats change (statusFile).
+	changed func()
+
+	mu      sync.Mutex
+	current *requestapp.App
+	refused bool // the current token was refused
+}
+
+// Where the conversation stands, for `agent-boot status`.
+const (
+	eumaeusOff         = "off"
+	eumaeusNotEnrolled = "not_enrolled"
+	eumaeusRetired     = "retired"
+	eumaeusOn          = "on"
+)
+
+// state is where the conversation stands, and its stats when there is one.
+func (t *talker) state() (string, *requestapp.Stats) {
+	if !t.cfg.Eumaeus.Enabled {
+		return eumaeusOff, nil
+	}
+
+	t.mu.Lock()
+	app, refused := t.current, t.refused
+	t.mu.Unlock()
+
+	switch {
+	case refused:
+		return eumaeusRetired, nil
+	case app == nil:
+		return eumaeusNotEnrolled, nil
+	}
+
+	s := app.Stats()
+
+	return eumaeusOn, &s
+}
+
+func (t *talker) setCurrent(app *requestapp.App, refused bool) {
+	t.mu.Lock()
+	t.current, t.refused = app, refused
+	t.mu.Unlock()
+
+	t.notify()
+}
+
+func (t *talker) notify() {
+	if t.changed != nil {
+		t.changed()
+	}
 }
 
 // app makes the conversation for a token.
@@ -224,6 +280,7 @@ func (t *talker) app(token string) *requestapp.App {
 		Inventory: t.inv.report,
 		Log:       t.log.With("eumaeus", t.cfg.EumaeusURL),
 		Busy:      &t.busy,
+		Changed:   t.notify,
 	})
 }
 
@@ -283,6 +340,8 @@ func (t *talker) run(ctx context.Context, app *requestapp.App) {
 			app = t.app(token)
 		}
 
+		t.setCurrent(app, false)
+
 		err := app.Run(ctx)
 		if ctx.Err() != nil {
 			return
@@ -291,6 +350,7 @@ func (t *talker) run(ctx context.Context, app *requestapp.App) {
 		if errors.Is(err, requestapp.ErrRetired) {
 			t.log.Error(err.Error())
 			refused = token
+			t.setCurrent(nil, true)
 		}
 
 		app = nil

@@ -134,7 +134,11 @@ func daemon(ctx context.Context, configPath string, firstCheck time.Duration, st
 	inv.scan(ctx)
 
 	talk := &talker{cfg: cfg, dirs: dirs, w: w, inv: inv, log: log}
+	status := newStatusFile(dirs.Data, talk, inv, log)
+	talk.changed = status.write
+
 	first := talk.first(ctx)
+	status.write()
 
 	if u != nil {
 		u.Passed()
@@ -150,6 +154,9 @@ func daemon(ctx context.Context, configPath string, firstCheck time.Duration, st
 	scans := time.NewTicker(scanEvery)
 	defer scans.Stop()
 
+	statusTicks := time.NewTicker(statusEvery)
+	defer statusTicks.Stop()
+
 	updateFailures := 0
 
 	for {
@@ -161,6 +168,9 @@ func daemon(ctx context.Context, configPath string, firstCheck time.Duration, st
 			return err
 		case <-scans.C:
 			inv.scan(ctx)
+			status.write()
+		case <-statusTicks.C:
+			status.write()
 		case <-updates.C:
 			installed, err := checkForUpdate(ctx, log, u)
 			if installed {
@@ -185,6 +195,7 @@ func daemon(ctx context.Context, configPath string, firstCheck time.Duration, st
 			}
 
 			updates.Reset(nextUpdateCheck(updateFailures))
+			status.updated(err, nextUpdateCheck(updateFailures))
 		}
 	}
 }

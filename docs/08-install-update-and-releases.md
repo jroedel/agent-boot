@@ -213,8 +213,9 @@ previous published release against the candidate, signed with the real key.
   (`WatchdogSec` with `sd_notify`) would cover it. Worth adding, or is the
   smoke test plus probation enough for now?
 
-- Is linux/amd64 the only target for now, or is linux/arm64 wanted for a
-  Raspberry Pi or ARM laptop?
+- *Settled (2026-11-29):* every release is built for linux/amd64 and
+  linux/arm64, and the arm64 binary carries the release key, checked by the
+  release workflow. Only amd64 has run on a real machine so far.
 - Should `agent-boot install` also do the enrollment, by taking the code as
   an argument?
 - Probation passes once the first eumaeus heartbeat has been made, whatever

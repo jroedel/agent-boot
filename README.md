@@ -37,14 +37,15 @@ proposes and adapts; see [docs/05](docs/05-eumaeus-api.md).
 
 ## Status
 
-**Being built.** The self-updating daemon and the inventory are released.
-Claude Code sessions can be started, resumed, stopped and watched from a
-terminal on the machine (`agent-boot launch`, `resume`, `stop`, `attach`),
-each one pops up in a terminal window when you're logged into the desktop,
-`--browser` gives the agent a Chrome window to drive, and `--prompt` gives it
-its first message. The eumaeus client is built and off by default
-(`agent-boot enroll`, then `[eumaeus] enabled`); v0.1.0 follows, in the order
-of [docs/01](docs/01-overview.md). The documents in [`docs/`](docs/README.md)
+**v0.1.0: usable at the desk, and ready for the phone.** It updates itself
+within the hour of every release. Claude Code sessions can be started,
+resumed, stopped and watched from a terminal on the machine (`agent-boot
+launch`, `resume`, `stop`, `attach`), each one pops up in a terminal window
+when you're logged into the desktop, `--browser` gives the agent a Chrome
+window to drive, and `--prompt` gives it its first message. The eumaeus
+client is built and off until a machine is enrolled; with it on, the same
+launches, resumes and stops come from the phone. `agent-boot status` says
+whether the machine is all right. The documents in [`docs/`](docs/README.md)
 decide what the program does and, just as importantly, what it does not.
 
 ## Installing
@@ -60,6 +61,32 @@ chmod +x agent-boot-linux-amd64
 It installs itself in `~/.local/bin`, asks where your projects are, and
 starts as a systemd user service. From then on it updates itself within the
 hour of every release. `agent-boot uninstall` removes it.
+
+## Quick start
+
+At the desk:
+
+```sh
+agent-boot inventory | less                  # the folders and sessions it sees
+agent-boot launch /opt/projects/sum-app --prompt "Fix the flaky test"
+agent-boot attach                            # the sessions' terminals, here
+agent-boot status                            # is this machine all right?
+```
+
+From the phone, once eumaeus serves Workbench
+([docs/05](docs/05-eumaeus-api.md)):
+
+1. On eumaeus's Workbench page, issue an enrollment code naming this
+   computer.
+2. On the computer: `agent-boot enroll <code>`.
+3. In `~/.config/agent-boot/config.toml`, set `enabled = true` under
+   `[eumaeus]`, then `systemctl --user restart agent-boot`.
+4. `agent-boot status` shows the heartbeat; the computer is then on the
+   phone's list.
+
+If eumaeus ever refuses the token (the computer was retired on the
+Workbench page), `status` says so; enrolling again with a new code brings it
+back within a minute, without a restart.
 
 ## Where to read next
 
