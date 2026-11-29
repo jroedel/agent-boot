@@ -37,6 +37,18 @@ Read the pull request a rule came from before changing it.
 5. Checks that `tmux` and each enabled driver's agent (`claude`) are on the
    unit's PATH, and says what to install if not.
 
+**Nothing here needs root**, and nothing may. The account the agents run
+under is often not an administrator (on the first machine it isn't): the
+binary is in `~/.local/bin`, the units are user units, updates replace the
+program in place, and sessions run in user scopes. Two things can need an
+administrator, once:
+- **Installing packages** such as `tmux`. The installer only checks and
+  says what is missing.
+- **Lingering.** polkit's default lets a user enable it for themselves
+  (`org.freedesktop.login1.set-self-linger`; true on the first machine). If
+  a machine's policy refuses, the installer prints the exact command for an
+  administrator: `sudo loginctl enable-linger <user>`.
+
 Then **enrollment**: the admin mints a one-time code on eumaeus
 ([05](05-eumaeus-api.md)), and on the machine a person runs
 `agent-boot enroll <code>`. The token is written 0600 and the unit picks it

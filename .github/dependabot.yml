@@ -19,8 +19,6 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-    commit-message:
-      prefix: Bump
 
   - package-ecosystem: gomod
     directory: /
@@ -30,5 +28,3 @@ updates:
     groups:
       go-modules:
         patterns: ["*"]
-    commit-message:
-      prefix: Bump
