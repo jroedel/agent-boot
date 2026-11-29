@@ -19,11 +19,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jroedel/agent-boot/business/domain/companion"
+	"github.com/jroedel/agent-boot/business/domain/companion/browser"
 	"github.com/jroedel/agent-boot/business/domain/driver"
 	"github.com/jroedel/agent-boot/business/domain/driver/claudecode"
 	"github.com/jroedel/agent-boot/business/domain/driver/runner"
 	"github.com/jroedel/agent-boot/business/domain/inventory/inventorybus"
+	"github.com/jroedel/agent-boot/foundation/desktop"
 	"github.com/jroedel/agent-boot/foundation/paths"
+	"github.com/jroedel/agent-boot/foundation/systemd"
 )
 
 // scanEvery is how often the daemon scans (docs/03, "Searching").
@@ -81,6 +85,23 @@ func wire(cfg config, dirs paths.Dirs, configFlag string, log *slog.Logger) wiri
 		}
 	}
 
+	companions := map[string]companion.Companion{}
+
+	if cfg.Companions.Browser.Enabled {
+		companions[browser.Name] = browser.New(browser.Config{
+			Machine: name,
+			Command: cfg.Companions.Browser.BrowserCommand,
+			Unit:    cfg.prefix() + "-browser",
+			Home:    home,
+			Desktop: desktop.Active,
+			Start: func(ctx context.Context, unit string, argv []string) error {
+				// The user's manager starts Chrome, so it belongs to neither
+				// agent-boot nor the session, and outlives both (docs/04).
+				return systemd.StartTransient(ctx, unit, []string{"Description=Chrome, opened for a coding agent"}, argv)
+			},
+		})
+	}
+
 	w.scan = inventorybus.Config{
 		Machine:  inventorybus.Machine{Name: name, OS: runtime.GOOS, Arch: runtime.GOARCH, AgentBootVersion: version},
 		Roots:    cfg.Roots,
@@ -89,6 +110,10 @@ func wire(cfg config, dirs paths.Dirs, configFlag string, log *slog.Logger) wiri
 		Include:  cfg.Include,
 		Home:     home,
 		Drivers:  drivers,
+	}
+
+	for _, c := range companions {
+		w.scan.Companions = append(w.scan.Companions, c)
 	}
 
 	roots := make([]string, 0, len(cfg.Roots))
@@ -107,6 +132,7 @@ func wire(cfg config, dirs paths.Dirs, configFlag string, log *slog.Logger) wiri
 		RuntimeDir: paths.Runtime(),
 		Roots:      roots,
 		Drivers:    policies,
+		Companions: companions,
 		Log:        log,
 		OnStarted:  popup(cfg, configFlag, log),
 		Folders: func(ctx context.Context) ([]runner.Folder, error) {

@@ -166,8 +166,10 @@ only.
 
 ## Sending it
 
-The whole inventory is one JSON document: machine facts, drivers, roots,
-folders and sessions. It is sent with a `PUT`, replacing the previous one
+The whole inventory is one JSON document: machine facts, drivers (with the
+companions each can use), the companions enabled on the machine and whether
+each can be had now ([04](04-drivers.md), "Companions"), roots, folders and
+sessions. It is sent with a `PUT`, replacing the previous one
 ([05](05-eumaeus-api.md)). Even a large machine has hundreds of rows, a few
 tens of KiB, so deltas would save nothing worth their complexity.
 

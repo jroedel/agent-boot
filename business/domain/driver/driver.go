@@ -47,6 +47,10 @@ type Driver interface {
 	// wait at once.
 	Ready(pid int) (Started, error)
 
+	// Companions are the companions this agent can use (docs/04,
+	// "Companions"), such as "browser".
+	Companions() []string
+
 	// TrustPrompt reports whether screen shows the agent asking whether to
 	// trust its folder, and the keys that answer yes from where its cursor
 	// is now. Keys are nil when the prompt is shown but can't be answered
@@ -61,6 +65,7 @@ type LaunchSpec struct {
 	Folder         string
 	Name           string
 	PermissionMode string
+	Companions     []string // already made ready by the runner
 }
 
 // ResumeSpec is a resume the runner has already checked: the session is
@@ -70,6 +75,7 @@ type ResumeSpec struct {
 	Folder         string
 	Name           string
 	PermissionMode string
+	Companions     []string
 }
 
 // Command is what to run: an argument list and a directory, never a shell
@@ -118,7 +124,8 @@ type Capabilities struct {
 	Version         string   `json:"version,omitempty"`
 	PermissionModes []string `json:"permission_modes,omitzero"`
 	CanResume       bool     `json:"can_resume"`
-	Problem         string   `json:"problem,omitempty"` // one sentence, when something is wrong
+	Companions      []string `json:"companions,omitzero"` // the companions it can use
+	Problem         string   `json:"problem,omitempty"`   // one sentence, when something is wrong
 }
 
 // Trust is whether an agent will start in a folder without asking.

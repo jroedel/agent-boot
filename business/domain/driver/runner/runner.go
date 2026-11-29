@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jroedel/agent-boot/business/domain/companion"
 	"github.com/jroedel/agent-boot/business/domain/driver"
 	"github.com/jroedel/agent-boot/foundation/systemd"
 	"github.com/jroedel/agent-boot/foundation/tmux"
@@ -76,6 +77,9 @@ type Config struct {
 
 	// Drivers are the enabled drivers, by name.
 	Drivers map[string]Policy
+
+	// Companions are the companions this machine enabled, by name.
+	Companions map[string]companion.Companion
 
 	// OnStarted, when set, is called after a session came up, whether a
 	// person or the phone asked for it: it opens the window at the desk
@@ -155,6 +159,7 @@ type Launch struct {
 	Folder         string
 	Name           string
 	PermissionMode string
+	Companions     []string
 	TrustFolder    bool
 	FromPhone      bool
 }
@@ -165,6 +170,7 @@ type Resume struct {
 	SessionID      string
 	Name           string
 	PermissionMode string
+	Companions     []string
 	TrustFolder    bool
 	FromPhone      bool
 }
@@ -198,7 +204,11 @@ func (r *Runner) Launch(ctx context.Context, req Launch) (Result, error) {
 		return Result{}, err
 	}
 
-	cmd, err := p.Driver.LaunchCommand(driver.LaunchSpec{Folder: folder, Name: name, PermissionMode: mode})
+	if err := r.ensureCompanions(ctx, p, req.Companions); err != nil {
+		return Result{}, err
+	}
+
+	cmd, err := p.Driver.LaunchCommand(driver.LaunchSpec{Folder: folder, Name: name, PermissionMode: mode, Companions: req.Companions})
 	if err != nil {
 		return Result{}, err
 	}
@@ -245,7 +255,11 @@ func (r *Runner) Resume(ctx context.Context, req Resume) (Result, error) {
 		return Result{}, err
 	}
 
-	cmd, err := p.Driver.ResumeCommand(driver.ResumeSpec{SessionID: s.ID, Folder: folder, Name: name, PermissionMode: mode})
+	if err := r.ensureCompanions(ctx, p, req.Companions); err != nil {
+		return Result{}, err
+	}
+
+	cmd, err := p.Driver.ResumeCommand(driver.ResumeSpec{SessionID: s.ID, Folder: folder, Name: name, PermissionMode: mode, Companions: req.Companions})
 	if err != nil {
 		return Result{}, err
 	}
@@ -456,6 +470,34 @@ func defaultName(base string) string {
 	}
 
 	return name
+}
+
+// ensureCompanions makes sure every companion the request asked for is one
+// the driver can use, the machine enabled, and is running now, before the
+// agent starts (docs/04, "Companions"). One that can't be had fails the
+// launch: the person asked for it, so starting without it would be a
+// surprise.
+func (r *Runner) ensureCompanions(ctx context.Context, p Policy, names []string) error {
+	for _, name := range names {
+		if !slices.Contains(p.Driver.Companions(), name) {
+			return driver.Refusef("%s can't use a %s.", p.Title, name)
+		}
+
+		c, ok := r.cfg.Companions[name]
+		if !ok {
+			return driver.Refusef("The %s isn't enabled on %s.", name, r.cfg.Machine)
+		}
+
+		if err := c.Ensure(ctx); err != nil {
+			if u, ok := errors.AsType[companion.Unavailable](err); ok {
+				return driver.Refusef("%s", u.Problem)
+			}
+
+			return err
+		}
+	}
+
+	return nil
 }
 
 // checkTrust refuses an untrusted folder unless the request says the person

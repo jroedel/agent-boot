@@ -270,9 +270,10 @@ opened a window on the GNOME Wayland desktop, attached to its own grouped
 session. Then, through the code: a launch from a development config opened
 the default terminal through `xdg-terminal-exec` (Ptyxis), attached to the
 new session's window in a grouped session of its own, and
-`attach --new-window` opened a second one. The terminal hands its window to
-its own running instance and exits, so the transient unit is gone at once
-and the window belongs to the terminal alone.
+`attach --new-window` opened a second one. When the terminal is already
+running, it hands the window to that instance and the transient unit ends
+at once; otherwise the unit lasts until the terminal closes. Either way the
+window belongs to the terminal alone.
 
 The window at the desk and the phone drive the same session, and either one
 can type. **What matters is that work can carry on at the machine as soon
@@ -332,9 +333,20 @@ works if Chrome was already open".
   ("Nobody is logged into the desktop on desk, so there's no browser: start
   without it, or log in first"). It does not quietly start without the
   browser, because the person asked for it.
-- **Availability is reported** in the inventory, per machine. The phone can
-  then see "browser: available", "not logged into the desktop" or "Claude
-  extension not set up" before asking.
+- **Availability is reported** in the inventory, per machine
+  (`companions: [{name, available, problem}]`). The phone can then see
+  "browser: available", "not logged into the desktop" or "Claude extension
+  not set up" before asking. The browser is available when someone is
+  logged into the desktop, `browser_command` is found, and the Claude Code
+  extension's native host manifest
+  (`com.anthropic.claude_code_browser_extension.json`) is in Chrome's or
+  Chromium's `NativeMessagingHosts`. Claude Code writes that manifest the
+  first time it is used with the browser.
+- **A Chrome already running is left alone** for now: "running" means a
+  process named `chrome` owned by this user. Whether to wake it as well is
+  the first open question below.
+- **Chrome runs in a transient unit**, `agent-boot-browser.service`, for as
+  long as that Chrome runs.
 
 ### Tested (2026-11-28, Claude Code 2.1.332, Chrome on GNOME Wayland)
 
