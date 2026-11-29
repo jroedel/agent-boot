@@ -211,6 +211,29 @@ type scanner struct {
 	last inventorybus.Snapshot
 }
 
+// counts is the last scan's numbers, for `agent-boot status`.
+func (s *scanner) counts() inventoryStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	st := inventoryStatus{Folders: len(s.last.Folders), ScannedAt: s.last.GeneratedAt}
+
+	for _, x := range s.last.Sessions {
+		switch x.State {
+		case driver.Running:
+			st.Running++
+		case driver.Resumable:
+			st.Resumable++
+		}
+	}
+
+	if s.last.Omitted != nil {
+		st.Omitted = s.last.Omitted.Sessions + s.last.Omitted.Folders
+	}
+
+	return st
+}
+
 // report is the inventory as eumaeus takes it, and its hash: the last scan,
 // or a new one when fresh is asked for or there has been none.
 func (s *scanner) report(ctx context.Context, fresh bool) ([]byte, string, error) {

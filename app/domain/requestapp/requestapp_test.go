@@ -389,3 +389,48 @@ func TestAnOpeningPromptGoesToTheAgentAndNowhereElse(t *testing.T) {
 		}
 	}
 }
+
+func TestStatsSayWhatHappenedLately(t *testing.T) {
+	r := newRig(t)
+
+	var changes int
+
+	var mu sync.Mutex
+
+	r.app.cfg.Changed = func() {
+		mu.Lock()
+		changes++
+		mu.Unlock()
+
+		_ = r.app.Stats() // must not deadlock: called with no lock held
+	}
+
+	r.srv.Fail("GET /machines/me", 503)
+	r.start(t)
+
+	eventually(t, "a failure noted", func() bool { return r.app.Stats().LastError != "" || !r.app.Stats().LastHeartbeat.IsZero() })
+	r.result(t, r.srv.Queue(eumaeus.Request{Kind: eumaeus.KindResume, Driver: "claude-code", SessionID: "s"}))
+
+	eventually(t, "the stats after a request", func() bool {
+		s := r.app.Stats()
+		return s.Machine == "desk" && !s.LastPoll.IsZero() && !s.LastHeartbeat.IsZero() && !s.LastInventory.IsZero() &&
+			!s.LastRequest.IsZero() && s.FailingSince.IsZero() && s.LastError == ""
+	})
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	if changes < 3 {
+		t.Errorf("changed was called %d times", changes)
+	}
+}
+
+func TestARetiredComputerSaysSoInItsStats(t *testing.T) {
+	r := newRig(t)
+	r.srv.Retire()
+	<-r.start(t)
+
+	if s := r.app.Stats(); !s.Retired || !strings.Contains(s.LastError, "Enroll it again") {
+		t.Errorf("stats = %+v", s)
+	}
+}

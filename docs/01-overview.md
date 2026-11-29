@@ -117,10 +117,16 @@ release ([08](08-install-update-and-releases.md)).
 Milestones 2 to 4 depend on nobody else, so building our side doesn't wait
 for eumaeus.
 
+**Where it stands (2026-11-29):** milestones 1 to 5 are built and released
+as v0.1.0, with the desk pop-up, the browser companion and the opening
+prompt besides. The client was tested end to end against eumaeus's own
+Workbench code on loopback. Milestone 6 waits on eumaeus serving Workbench
+in production and on a person enrolling the machine.
+
 ## Open questions
 
-- Does the first release need a second machine (for example a laptop), or is
-  one machine with `/opt/projects` enough to call it done?
+- *Settled (2026-11-29):* the first release needed one machine, not two.
+  v0.1.0 is "usable at the desk" on one machine; phone control is v0.2.
 - Should "running" also include sessions started at the desk without Remote
   Control? They can be listed, but not taken over from the phone
   ([04](04-drivers.md), Open questions).

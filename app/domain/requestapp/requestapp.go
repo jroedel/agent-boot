@@ -77,6 +77,11 @@ type Config struct {
 	// sent, so that the daemon can wait for it before exiting for an update.
 	Busy sync.Locker
 
+	// Changed, when set, is called after anything in Stats changes other
+	// than the time of the last poll, so that `agent-boot status` can be
+	// told without a write every five seconds. Never called with a lock held.
+	Changed func()
+
 	// The pace; the constants above unless a test shortens them.
 	RequestEvery   time.Duration
 	HeartbeatEvery time.Duration
@@ -84,9 +89,25 @@ type Config struct {
 	RetryBase      time.Duration // the first wait after a failure, doubled each time
 }
 
+// Stats is what the conversation has done lately, for `agent-boot status`
+// (docs/09). Times are this machine's.
+type Stats struct {
+	Machine       string    `json:"machine,omitempty"` // the name eumaeus knows this machine by
+	LastPoll      time.Time `json:"last_poll,omitzero"`
+	LastHeartbeat time.Time `json:"last_heartbeat,omitzero"`
+	LastInventory time.Time `json:"last_inventory,omitzero"`
+	LastRequest   time.Time `json:"last_request,omitzero"`
+	FailingSince  time.Time `json:"failing_since,omitzero"`
+	LastError     string    `json:"last_error,omitempty"`
+	Retired       bool      `json:"retired,omitempty"`
+}
+
 // App is one machine's conversation with eumaeus.
 type App struct {
 	cfg Config
+
+	mu    sync.Mutex
+	stats Stats
 
 	offset    time.Duration // eumaeus's clock minus ours, from the last heartbeat
 	nextBeat  time.Time
@@ -127,6 +148,31 @@ func New(cfg Config) *App {
 	return &App{cfg: cfg}
 }
 
+// Stats is what the conversation has done lately.
+func (a *App) Stats() Stats {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	return a.stats
+}
+
+// note changes the stats and, unless only the poll time moved, says so. The
+// first poll counts as a change, so that status never says "never" for long.
+func (a *App) note(fn func(*Stats)) {
+	a.mu.Lock()
+	before := a.stats
+	fn(&a.stats)
+	after := a.stats
+	a.mu.Unlock()
+
+	if !before.LastPoll.IsZero() {
+		before.LastPoll, after.LastPoll = time.Time{}, time.Time{}
+	}
+	if before != after && a.cfg.Changed != nil {
+		a.cfg.Changed()
+	}
+}
+
 // Heartbeat asks eumaeus once, as the daemon does at start before a new
 // version passes probation (docs/08). It returns what eumaeus said.
 func (a *App) Heartbeat(ctx context.Context) error {
@@ -158,8 +204,17 @@ func (a *App) Run(ctx context.Context) error {
 		case ctx.Err() != nil:
 			return nil
 		case errors.Is(err, eumaeus.ErrUnauthorized):
+			a.note(func(s *Stats) { s.Retired, s.LastError = true, ErrRetired.Error() })
 			return ErrRetired
 		case err != nil:
+			a.note(func(s *Stats) {
+				if s.FailingSince.IsZero() {
+					s.FailingSince = a.cfg.Now()
+				}
+
+				s.LastError = err.Error()
+			})
+
 			a.failures++
 			if a.failures == 1 {
 				a.cfg.Log.Warn("eumaeus can't be reached; trying again, less often until it answers", "err", err)
@@ -169,6 +224,8 @@ func (a *App) Run(ctx context.Context) error {
 
 			wait.Reset(a.backoff())
 		default:
+			a.note(func(s *Stats) { s.FailingSince, s.LastError, s.LastPoll = time.Time{}, "", a.cfg.Now() })
+
 			if a.failures > 0 {
 				a.cfg.Log.Info("eumaeus is answering again", "after_failures", a.failures)
 				a.failures = 0
@@ -219,6 +276,13 @@ func (a *App) heartbeat(ctx context.Context) error {
 		a.firstBeat = true
 		a.cfg.Log.Info("eumaeus knows this machine", "as", state.Machine.Name)
 	}
+
+	a.note(func(s *Stats) {
+		s.LastHeartbeat = a.cfg.Now()
+		if changed {
+			s.Machine = state.Machine.Name
+		}
+	})
 
 	if changed {
 		a.wantsInv = state.InventoryReceivedAt == nil
@@ -281,6 +345,7 @@ func (a *App) sendInventory(ctx context.Context, fresh bool) error {
 	}
 
 	a.sentHash, a.sentAt, a.wantsInv = hash, a.cfg.Now(), false
+	a.note(func(s *Stats) { s.LastInventory = a.sentAt })
 
 	return nil
 }
@@ -343,6 +408,7 @@ func (a *App) take(ctx context.Context, listed eumaeus.Request) error {
 	}
 
 	a.report(ctx, log, req.ID, result)
+	a.note(func(s *Stats) { s.LastRequest = a.cfg.Now() })
 
 	// Right after every request, so the phone sees the new session at once.
 	if err := a.sendInventory(ctx, true); err != nil {

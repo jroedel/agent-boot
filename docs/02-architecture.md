@@ -128,7 +128,7 @@ agent-boot follows XDG:
 |---|---|
 | `~/.local/bin/agent-boot` | The binary. It lives where its own user can write, so it can replace itself. `.new`, `.old`, `.probation` and `.refused` sit beside it. |
 | `~/.config/agent-boot/config.toml` | The settings, written by a person ([08](08-install-update-and-releases.md)). |
-| `~/.local/share/agent-boot/` | State: `machine-token` (0600), the last inventory hash, the lock, and `started.json`, the record of sessions this agent-boot started. |
+| `~/.local/share/agent-boot/` | State, in a 0700 directory: `machine-token` (0600); `started.json`, the record of sessions this agent-boot started, and its lock; `healthz.addr`, where `/healthz` listens; and `status.json`, what the daemon last did, for `agent-boot status` ([09](09-ci-and-operations.md)). |
 | `~/.config/systemd/user/agent-boot.service` | The daemon's unit. |
 | `$XDG_RUNTIME_DIR/agent-boot-tmux.sock` | The socket of the shared tmux server that holds every session's terminal. The server runs as a transient unit, `agent-boot-tmux.service`, started when a session needs it, so it has no unit file ([04](04-drivers.md)). |
 | `~/.config/autostart/agent-boot-attach.desktop` | With `autostart_attach`: opens the sessions' terminals at desktop login, when any are running. The service keeps it in line with the config ([04](04-drivers.md)). |
@@ -187,5 +187,6 @@ makes sure it always loads.
 
 - Is the record of started sessions worth keeping across a reinstall, or is
   "lost on reinstall" fine?
-- Should `/healthz` exist at all on a program with no web pages? It is cheap,
-  and the self-update probation check uses it ([08](08-install-update-and-releases.md)).
+- *Settled (2026-11-29):* `/healthz` stays. Probation uses it
+  ([08](08-install-update-and-releases.md)), and so does `agent-boot status`
+  to tell whether the service is running ([09](09-ci-and-operations.md)).
