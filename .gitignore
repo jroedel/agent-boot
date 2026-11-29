@@ -2,3 +2,7 @@
 secrets.env
 *.new
 *.old
+/agent-boot
+/config.toml
+/state/
+secrets.env.tmp

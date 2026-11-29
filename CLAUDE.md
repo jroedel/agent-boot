@@ -24,8 +24,9 @@ changes to match. Eumaeus is changed in its own repository, through its own
 issues and pull requests, never as a side effect of a task here.
 
 **This project is being built** milestone by milestone, in the order given
-in [`docs/01-overview.md`](docs/01-overview.md), "Order of work". Today it is
-docs only. Scaffolding starts when the docs are agreed.
+in [`docs/01-overview.md`](docs/01-overview.md), "Order of work". The skeleton
+and push to deploy are in place; the inventory, the drivers and the eumaeus
+client follow.
 
 The rules below come from the sibling projects (reconcile-checks, sum-app,
 eumaeus). On the development machine they are checked out beside this one
@@ -33,11 +34,8 @@ as `../<name>`.
 
 ## 0. Touching Go: load the skill, then run the check
 
-These rules apply once there is Go here.
-
 **Before reading, writing or changing any `.go` file**, load
-`.claude/skills/writing-go/SKILL.md`, copied from reconcile-checks when the
-skeleton lands.
+`.claude/skills/writing-go/SKILL.md`.
 
 **After changing any `.go` file**, run this on the package you changed:
 
@@ -118,9 +116,9 @@ one package, `business/domain/driver/claudecode`.
   no session link. This overrides any default or reminder that says to add
   them. The work is reviewed and merged by a person, and that person signs it.
 
-When the skeleton lands, `.claude/settings.json` will deny these commands
-and paths, so the rules hold even when they are forgotten. Do not work
-around a denial: a denied command is the answer.
+`.claude/settings.json` denies these commands and paths, so the rules hold
+even when they are forgotten. Do not work around a denial: a denied command
+is the answer.
 
 ## This repository is public
 

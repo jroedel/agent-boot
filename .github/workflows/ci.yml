@@ -1,0 +1,77 @@
+# The checks on every pull request and every push to main
+# (docs/09-ci-and-operations.md, "Workflows"). Carried over from
+# reconcile-checks' ci.yml, minus Windows, printing and the pages.
+#
+# Actions are pinned by commit, with the version beside it; Dependabot moves
+# both together (.github/dependabot.yml).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+  # For go-version.yml: a pull request opened with the repository's own token
+  # starts no workflow, so that workflow starts this one on its branch.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          # From go.mod, so the toolchain in CI is the one the module declares
+          # and there is no second place to bump.
+          go-version-file: go.mod
+          cache: true
+
+      - name: lint (vet, gofmt)
+        run: make lint
+
+      - name: go.mod and go.sum are tidy
+        run: make tidy-check
+
+      - name: unit tests, with the race detector
+        run: make test-unit
+
+      - name: the workflows
+        run: make actionlint
+
+      - name: the shell scripts
+        run: shellcheck deploy/linux/install.sh scripts/go-test scripts/sym scripts/selfupdate-e2e/run scripts/selfupdate-e2e/run-case scripts/selfupdate-e2e/supervise
+
+      - name: every target system builds
+        run: make cross
+
+      - name: the release binaries build
+        run: make release-all VERSION=v0.0.0-ci && make checksums && ls -l dist
+
+  # The program updating itself, end to end: real binaries built with a
+  # throwaway key, against a fake GitHub on a Docker network with no way out
+  # (scripts/selfupdate-e2e/run). A job of its own because it takes a few
+  # minutes and needs only Docker, which the runner has.
+  selfupdate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: self-update, end to end
+        run: make selfupdate-e2e

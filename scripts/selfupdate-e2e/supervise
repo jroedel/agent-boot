@@ -1,0 +1,53 @@
+#!/bin/sh
+#
+# supervise — the service manager, as far as self-update can tell. From
+# sion-backup's scripts/selfupdate-e2e/supervise.
+#
+# systemd's Restart=always, compressed: run it, and when it stops, run it
+# again after a second. Exit code 75 is a clean exit to systemd and it
+# restarts anyway, which is why updateExitCode is 75.
+#
+# STAYING UP IS AN OUTCOME. A healthy daemon never exits, so each start is
+# given STAY seconds, and one that survives them ends the loop: the assertion
+# worth making is "something started and stayed started", not "the binary on
+# the disk changed".
+#
+# Usage: supervise <exe> <max-starts> <log> <stay-seconds> [daemon args...]
+
+set -eu
+
+EXE="$1"
+MAX="$2"
+LOG="$3"
+STAY="$4"
+shift 4
+
+: >"$LOG"
+
+n=0
+
+while [ "$n" -lt "$MAX" ]; do
+  n=$((n + 1))
+
+  # What is on the disk right now, recorded before each start: the line the
+  # assertions read.
+  printf 'start %d: %s\n' "$n" "$("$EXE" version 2>&1 || echo 'version failed')" >>"$LOG"
+
+  set +e
+  timeout "$STAY" "$EXE" daemon "$@" >>"$LOG" 2>&1
+  status=$?
+  set -e
+
+  # 124 is timeout's own code for "it was still running when I stopped it",
+  # which here means it did not crash.
+  if [ "$status" -eq 124 ]; then
+    printf 'start %d stayed up for %ss\n' "$n" "$STAY" >>"$LOG"
+    exit 0
+  fi
+
+  printf 'start %d exited %d\n' "$n" "$status" >>"$LOG"
+
+  sleep 1
+done
+
+printf 'gave up after %d starts\n' "$MAX" >>"$LOG"
