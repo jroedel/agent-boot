@@ -156,6 +156,7 @@ enabled = true
 allowed_permission_modes = ["manual", "acceptEdits", "plan"]
 default_permission_mode = "manual"
 resumable_max_age = "30d"
+allow_trust_from_phone = true         # the phone may say "I trust this folder" (04)
 send_titles = true
 
 [companions.browser]
@@ -165,7 +166,7 @@ browser_command = ["google-chrome"]
 [desk]
 popup_on_launch = true                # a window pops up for each session started while logged into the desktop
 autostart_attach = true               # open the sessions' terminals at desktop login
-desk_terminal = ["gnome-terminal", "--"]
+# desk_terminal = ["ptyxis", "--new-window", "--"]   # optional; default is xdg-terminal-exec
 ```
 
 ## Open questions

@@ -37,6 +37,8 @@ type Driver interface {
     LaunchCommand(LaunchSpec) (Command, error)     // argv + working directory, from fixed parts
     ResumeCommand(ResumeSpec) (Command, error)
     WaitReady(ctx, pid int) (Started, error)       // has the agent come up and become reachable?
+    FolderTrust(folder) Trust                      // trusted | not_trusted | not_applicable
+    FolderFlags(folder) []Flag                     // this agent's safety checks (03)
 }
 ```
 
@@ -45,8 +47,9 @@ type Driver interface {
   the agent's version, whether it is logged in, the permission modes allowed
   on this machine, and whether this driver can resume.
 - `LaunchSpec` holds a folder (already checked to be in the inventory, see
-  [07](07-security.md)), an optional session name and an optional permission
-  mode.
+  [07](07-security.md)), an optional session name, an optional permission
+  mode, and `TrustFolder`, which is set only when I have explicitly said I
+  trust the folder ("Folder trust" below).
 - `ResumeSpec` holds a session ID and the same optional fields.
 - `Command` is an argument list and a directory, never a shell string
   ([07](07-security.md)).
@@ -58,6 +61,47 @@ type Driver interface {
 A driver turns its own failures into **one sentence a person can act on**,
 such as "Claude Code is not logged in on desk: run `claude` there once", and
 never a stack trace or an exit code. That sentence is what the phone shows.
+
+## Folder trust (every driver)
+
+Claude Code asks before working in a folder it hasn't been told to trust.
+Other CLI agents have the same idea under their own names (Gemini CLI's
+trusted folders, and Codex asking whether to trust a directory, for
+example). So trust is part of the driver interface, not something special
+to Claude. A driver whose agent has no such idea answers `not_applicable`,
+and the rest of this section doesn't apply to it.
+
+**The first launch in an untrusted folder fails, on purpose.** I decide
+whether to trust a folder, not the code, and not the phone's Claude on my
+behalf:
+
+1. A launch arrives for a folder the driver reports as `not_trusted`, and
+   without `TrustFolder`. The runner **refuses it before starting
+   anything**. The result is a failure with the code `folder_not_trusted`,
+   the sentence "<folder> isn't trusted by Claude Code on <machine> yet",
+   and the folder's flags ([03](03-inventory.md), "Safety checks").
+2. The phone shows me that, flags included, and asks whether I trust the
+   folder.
+3. If I say yes, the phone sends the launch again with `trust_folder: true`.
+4. The runner starts the agent. When the agent shows its trust prompt, the
+   driver answers it in the terminal with the agent's own "yes, I trust this
+   folder". The agent records the trust itself, so the next launch there is
+   ordinary.
+
+If the trust state couldn't be read beforehand and the prompt appears
+anyway, the launch fails the same way at step 1, after the session is
+stopped.
+
+**The driver answers the prompt and never edits the agent's files.** For
+Claude Code, the trust flag lives in `~/.claude.json`, and every running
+Claude Code process writes that file. Editing it from outside would race
+them and could lose someone's settings. Answering the agent's own prompt
+does nothing that a person at the keyboard wouldn't. Recognising the prompt
+on the screen is fragile, so it lives in the driver alone, tested against
+recorded screens. A change in the prompt should break exactly one test.
+
+A machine can refuse trust from afar entirely (`allow_trust_from_phone =
+false`). Untrusted folders then have to be opened at the desk first.
 
 ## The terminal layer (every driver)
 
@@ -151,13 +195,19 @@ stopped from the phone ([07](07-security.md)).
   Without them, every attached terminal would follow whichever window was
   selected last.
 
-Tested 2026-11-28: `systemd-run --user --collect -- gnome-terminal --wait --
-tmux -L … new-session -t agents …`, started from the user's systemd
-manager, opened a window on the GNOME Wayland desktop, attached to its own
-grouped session.
+**The window opens in the desktop's default terminal**, not a terminal
+named in the code. It runs through `xdg-terminal-exec`, the freedesktop
+standard for "open this command in the user's preferred terminal". It is
+also what GNOME's own default-terminal setting points to. On the first
+machine it resolves to Ptyxis. Where `xdg-terminal-exec` is missing, the
+fallback is Debian's `x-terminal-emulator -e`. `desk_terminal` in the config
+overrides both, and `popup_on_launch` can turn the pop-up off.
 
-`desk_terminal` in the config sets which terminal program to use (default
-`gnome-terminal --`), and `popup_on_launch` can turn the pop-up off.
+Tested 2026-11-28: `systemd-run --user --collect -- gnome-terminal --wait --
+tmux -L … new-session -t agents …`, started from the user's systemd manager,
+opened a window on the GNOME Wayland desktop, attached to its own grouped
+session. That test named `gnome-terminal`. Going through `xdg-terminal-exec`
+still has to be checked when the runner is built.
 
 The window at the desk and the phone drive the same session, and either one
 can type. **What matters is that work can carry on at the machine as soon
@@ -321,17 +371,9 @@ in `Capabilities`, rather than hard-coding the list.
   `Ensure` can't tell whether its extension is connected. Should it open
   `https://claude.ai/chrome` there too, which costs one extra tab per
   launch, or trust that a Chrome someone is using is awake?
-- **The trust dialog.** In a folder Claude Code hasn't been told to trust,
-  a new session stops at "Quick safety check: Is this a project you created
-  or one you trust?" before Remote Control starts, so the phone can't reach
-  it. As written, `WaitReady` times out and the launch fails ("<folder>
-  isn't trusted by Claude Code on <machine>: open it there once"). The
-  alternative is to treat the configured roots as trusted and answer the
-  dialog through tmux. That is convenient, but it is a decision about trust
-  that the user should make, not the code.
-- **A login about to expire.** Claude Code shows "Your login expires in 3
-  days". Should `Capabilities` report that, so the phone can warn before a
-  launch fails?
+- **Trust on resume.** A resumed session runs in its recorded folder, which
+  was trusted when it was first started. Can trust be withdrawn in between,
+  and if so, should resume go through the same steps?
 - **Taking over a desk session.** A session running at the desk without
   Remote Control can be listed but not reached from the phone, and resuming
   it is refused while it runs. Is "stop it at the desk, then resume it from

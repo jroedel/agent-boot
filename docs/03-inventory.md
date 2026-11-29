@@ -55,11 +55,42 @@ On sixty repositories it is cheap: one `stat` per directory, plus
 | `last_session_at` | newest session timestamp in this folder | |
 | `last_activity_at` | the later of the two | **the sort key**: the phone's list is "most recently touched first" |
 | `running` / `resumable` | counts of this folder's sessions | |
+| `trust` | per driver: `trusted`, `not_trusted` or `not_applicable` | whether the agent will start here without asking, so the phone can ask *me* first |
+| `flags` | the safety checks below | what to know before letting an agent loose here |
 
 Not reported: whether the working tree is dirty, remotes, authors, commit
 messages, or any file contents. "Is it dirty?" was considered and left out.
 It costs a `git status` on every repository on every scan, and the question
 it answers is one the agent can answer once it is running.
+
+### Safety checks
+
+Each folder carries a short list of **flags**: things worth knowing before
+an agent starts there. Each flag has the same shape whichever check raised
+it:
+
+```json
+{ "code": "agent_config_runs_code", "source": "claude-code", "severity": "warn",
+  "message": ".claude/settings.json defines hooks that run commands when a session starts" }
+```
+
+`source` is `folder` for a check that knows nothing about agents, or a
+driver's name for one that does. `severity` is `info` or `warn`. A flag
+never blocks anything by itself. It is shown on the phone when it matters,
+which is mostly when trust is being asked for ([04](04-drivers.md), "Folder
+trust").
+
+**The first checks are deliberately few:**
+
+| Code | Source | Raised when |
+|---|---|---|
+| `not_trusted` | driver | The agent hasn't been told to trust this folder, so a session would stop at its trust prompt. Claude Code: `projects[<path>].hasTrustDialogAccepted` in `~/.claude.json`, read only. |
+| `agent_config_runs_code` | driver | The folder has agent configuration that runs commands or starts servers when a session starts. This is the reason trust prompts exist. Claude Code: `hooks` in `.claude/settings.json` or `.claude/settings.local.json`, or servers in `.mcp.json`. |
+| `secrets_present` | folder | Files that commonly hold secrets sit in the folder's top two levels and are not ignored by git: `.env*`, `secrets.env`, `*.pem`, `*.key`, `id_rsa*`. The agent will be able to read them. Only the count and file names are reported, never contents. |
+
+More checks are welcome later ([10](10-later.md)). Each one has to be cheap
+enough to run on every scan, and specific enough that a flag means
+something. A list that is always full of warnings gets ignored.
 
 ## Sessions (Claude Code driver)
 

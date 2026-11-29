@@ -30,6 +30,14 @@ than drifted into**. Moving one into scope means updating
   unknown. Until it is tried, the browser requires a desktop login
   ([04](04-drivers.md)).
 
+- **More safety checks** on folders ([03](03-inventory.md)). For example:
+  a folder writable by other users, a git remote on an unfamiliar host,
+  symlinks leading out of the root, or large untracked binaries. Each one
+  is added only if it is cheap and its flag means something.
+- **Warning before the agent's login expires.** Claude Code shows "Your
+  login expires in 3 days". Reporting that would need a driver-specific
+  fact with no obvious equivalent for other agents, so it waits.
+
 ## Probably never
 
 - **Relaying the conversation through eumaeus.** Remote Control does it

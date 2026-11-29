@@ -69,6 +69,12 @@ new to how machines authenticate or poll:
 Requests expire quickly (we suggest about five minutes), so a launch asked
 for at 9:00 doesn't fire at 14:00 because a laptop woke up.
 
+Two small things ride along: each folder carries a short list of safety
+**flags** (for example "has a `.env` file", or "project settings run
+commands"). And a launch in a folder the agent doesn't trust yet fails with
+`code: folder_not_trusted`, so the phone can ask me and retry with
+`trust_folder: true`. Nothing is ever trusted without my say.
+
 What leaves the machine is paths, branches, session IDs, short session
 titles (which a machine can turn off), states and timestamps. Never
 prompts, replies, transcripts or file contents.

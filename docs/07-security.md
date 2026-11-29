@@ -39,6 +39,7 @@ convenience, never a guarantee:
 | Session (stop) | not in this agent-boot's started-sessions file |
 | Permission mode | not in `allowed_permission_modes`. It is refused, not downgraded. The mode is always passed explicitly, because Remote Control would otherwise turn on auto mode ([04](04-drivers.md)). |
 | Companions | not enabled in this machine's config, not usable by the driver, or not available now |
+| Folder trust | the folder isn't trusted by the driver and the request lacks `trust_folder`, or it has `trust_folder` and the machine sets `allow_trust_from_phone = false` |
 | Name | longer than 64 characters, or contains anything other than letters, digits, space, `-`, `_` and `.` |
 | Expiry | `expires_at` has passed |
 
@@ -48,6 +49,18 @@ fixed parts and validated values, and runs it without a shell (`exec`, not
 `sh -c`). A name goes in as one argument. The only way to run something
 other than the agent is to change agent-boot's code, which is a reviewed
 pull request ([08](08-install-update-and-releases.md)).
+
+## Trusting a folder is my decision
+
+An agent's trust prompt exists because a folder can carry configuration that
+runs code the moment a session starts, such as hooks or MCP servers. So
+agent-boot never trusts a folder by itself, and treats the configured roots
+as places to *look*, not places that are trusted. Trust from the phone
+takes an explicit `trust_folder: true` on one request, after a failed first
+launch has shown me the folder's flags ([04](04-drivers.md), "Folder
+trust"). A machine can switch this off and require the desk. The driver
+answers the agent's own prompt and never writes the agent's files, so the
+result is exactly what a person at the keyboard would have done.
 
 ## The browser is the user's own
 

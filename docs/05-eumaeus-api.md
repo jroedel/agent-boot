@@ -58,6 +58,7 @@ names and shapes.
   "name": "sum-app",                       // optional
   "permission_mode": null,                 // optional
   "companions": ["browser"],               // optional
+  "trust_folder": false,                   // true only after the user explicitly said so
   "created_at": "2026-11-28T16:40:00-05:00",
   "expires_at": "2026-11-28T16:45:00-05:00"
 }
@@ -74,6 +75,18 @@ names and shapes.
 
 ```json
 { "status": "failed", "error": "Claude Code isn't logged in on desk: run `claude` there once." }
+```
+
+A failure the phone can act on also carries a machine-readable `code`. The
+first is `folder_not_trusted`, which comes with the folder's flags, so the
+phone can ask me and send the launch again with `trust_folder: true`
+([04](04-drivers.md), "Folder trust"):
+
+```json
+{ "status": "failed", "code": "folder_not_trusted",
+  "error": "dropin-forms isn't trusted by Claude Code on desk yet.",
+  "flags": [ { "code": "secrets_present", "source": "folder", "severity": "warn",
+               "message": "2 files that usually hold secrets: .env, deploy/secrets.env" } ] }
 ```
 
 ## The life of a request

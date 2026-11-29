@@ -31,8 +31,8 @@ machines configure their own project roots.
 
 ## User stories
 
-Stories 1–7 have to be possible through the tools in [06](06-mcp-tools.md),
-with nothing more. Story 8 happens at the machine.
+Stories 1–7 and 9 have to be possible through the tools in
+[06](06-mcp-tools.md), with nothing more. Story 8 happens at the machine.
 
 1. **"What can I work on at the desk machine?"** The phone lists the project
    folders, most recently active first.
@@ -51,6 +51,11 @@ with nothing more. Story 8 happens at the machine.
 7. **"Start Claude in dropin-forms, with a browser."** As story 2, but
    Chrome is opened first (if it isn't already) and the session is started
    so Claude can drive it. This needs someone logged into the desktop.
+9. **"Start Claude in the folder I just cloned."** Claude Code hasn't worked
+   there before, so the first launch fails and the phone tells me why,
+   along with anything worth knowing about the folder (for example, it has
+   a `.env` file, or project settings that run commands). If I say I trust
+   it, the launch goes through. Nobody trusts a folder for me.
 8. **At the desk.** If I'm logged into the machine when the phone starts a
    session, a terminal window for it pops up on the screen. When I log in
    later, the sessions' terminals open by themselves. I can type in them

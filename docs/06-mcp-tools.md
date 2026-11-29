@@ -45,8 +45,9 @@ other tools take.
   - `query` (optional; a case-insensitive substring of the name or path);
   - `limit` (default 25).
 - **Returns:** folders sorted by `last_activity_at`, newest first. Each has
-  `machine`, `path`, `name`, `branch`, `last_activity_at`, `running` and
-  `resumable` ([03](03-inventory.md)).
+  `machine`, `path`, `name`, `branch`, `last_activity_at`, `running`,
+  `resumable`, `trust` (per driver) and `flags`, the safety checks
+  ([03](03-inventory.md)).
 
 Folders are sorted by activity because "the thing I was working on" is
 almost always near the top. `query` is there because the phone user will say
@@ -84,7 +85,9 @@ phone which sessions it can stop.
   - on success, the session, including its `url`
     (`https://claude.ai/code/session_…`), which opens it in the Claude app,
     and its `name`;
-  - on failure, the one-sentence `error`.
+  - on failure, the one-sentence `error`. Failures the phone can act on
+    also carry a `code`. For `folder_not_trusted`, that comes with the
+    folder's `flags`, so the phone can ask "do you trust it?".
 
 Write tools return as soon as the request is queued, and this tool follows
 it. That way no tool call has to wait seconds on a machine, and the MCP
@@ -106,7 +109,11 @@ All three return `{request_id, state: "queued", expires_at}` at once.
     folder's name);
   - `permission_mode` (optional);
   - `companions` (optional, for example `["browser"]` for a Chrome window
-    the agent can drive; [04](04-drivers.md)).
+    the agent can drive; [04](04-drivers.md));
+  - `trust_folder` (optional, default false). The tool's description tells
+    the phone's Claude to **set it only after the user has explicitly said
+    they trust this folder**, having been shown its flags, and never on its
+    own initiative.
 - **Eumaeus checks before queueing:** the folder is in the machine's latest
   inventory, the driver is listed, the permission mode is one the machine
   allows, and each companion is one the driver can use and is available. A refusal at this point is cheaper and clearer than one
@@ -140,6 +147,7 @@ All three return `{request_id, state: "queued", expires_at}` at once.
 | 5. Stop the one I started | `agents_list_sessions` → `agents_stop_session` → `agents_get_request` |
 | 6. Is the laptop on? | `agents_list_machines` |
 | 7. Start Claude with a browser | `agents_launch_session companions=["browser"]` → `agents_get_request` |
+| 9. A folder Claude hasn't worked in | `agents_launch_session` → `agents_get_request` (fails: `folder_not_trusted` and flags) → I say I trust it → `agents_launch_session trust_folder=true` → `agents_get_request` |
 | 8. At the desk | none: it happens on the machine (`agent-boot attach`) |
 
 ## Considered and left out
