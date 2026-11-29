@@ -2,8 +2,9 @@
 
 **Eumaeus is the source of truth for this API.** This document is
 agent-boot's view of it. Before eumaeus has decided anything, that view is a
-**proposal**, filed as an issue on `jroedel/eumaeus`
-([draft](proposals/eumaeus-issue.md)). Once eumaeus has decided, this
+**proposal**, filed as
+[eumaeus#335](https://github.com/jroedel/eumaeus/issues/335)
+([text](proposals/eumaeus-issue.md)). Once eumaeus has decided, this
 document records what it decided, and the client follows. When this
 document and eumaeus disagree, eumaeus is right and this document is
 corrected.
@@ -11,6 +12,10 @@ corrected.
 When eumaeus publishes its OpenAPI contract for these routes, a copy is
 vendored here, with the commit it came from, and the client's tests run
 against it. sion-backup does the same for the backup fleet API.
+
+How we imagine eumaeus could build its side (a server-keyed vault, the code
+layout, cheap polls, the tools) is in
+[proposals/eumaeus-design.md](proposals/eumaeus-design.md).
 
 ## Why it looks like the backup fleet API
 
@@ -24,9 +29,14 @@ about how eumaeus authenticates machines or is polled by them:
 - **Outbound polling only.** Eumaeus never connects to a machine, and has no
   push or streaming. Its docs list those as deliberately not built, and this
   proposal doesn't ask for them.
-- **`GET /machines/me` is the heartbeat.** It carries `poll_after_seconds`,
-  supports ETag/304, and lists in `api.serves` which routes this deployment
-  answers, so the client never infers a feature from an error status.
+- **`GET /machines/me` is the heartbeat.** It supports ETag/304, and lists in
+  `api.serves` which routes this deployment answers, so the client never
+  infers a feature from an error status.
+- **The cadence is the client's.** Eumaeus holds no opinion about when a
+  client asks it anything (its Decision 27, in
+  `docs/fleet-admin-decisions.md`; `poll_after_seconds` was withdrawn in
+  eumaeus#174). The server owes an answer that is "correct, cheap and atomic
+  whenever it is asked for", and agent-boot chooses when to ask.
 - **A revoked token gets 401**, which is terminal: the client stops and says
   so.
 - **Errors** are `{"error": "<one sentence>", "field": "<optional>"}`.
@@ -34,15 +44,16 @@ about how eumaeus authenticates machines or is polled by them:
 
 ## The routes we propose
 
-All routes are under `/api/agents/v1`. Eumaeus decides the real prefix,
-names and shapes.
+All routes are under `/api/dispatch/v1`, a working name that avoids
+"agent", which eumaeus already uses for sion-backup's release page.
+Eumaeus decides the real prefix, names and shapes.
 
 | Route | Auth | What it does |
 |---|---|---|
 | `POST /enrollments/claim` | none (single-use code, rate limited) | Trades an enrollment code for `{machine_id, token}`. Repeat claims get 409. |
-| `GET /machines/me` | machine token | Heartbeat. Returns machine name, `poll_after_seconds`, `api.serves`, and `pending_requests` (a count). Supports ETag/304. |
+| `GET /machines/me` | machine token | Heartbeat. Returns machine name, `api.serves`, and `pending_requests` (a count). Supports ETag/304. |
 | `PUT /machines/me/inventory` | machine token | Replaces this machine's inventory ([03](03-inventory.md)) with the body. Idempotent. |
-| `GET /machines/me/requests?wait=N` | machine token | Requests queued for this machine and not yet claimed. With `wait`, the call is held for up to N seconds until one arrives (optional; see below). |
+| `GET /machines/me/requests` | machine token | Requests queued for this machine, not yet claimed and not expired. Supports ETag/304, so an empty answer costs almost nothing. |
 | `POST /machines/me/requests/{id}/claim` | machine token | Claims a request. Single-use: a second claim, or a claim after the request expired, gets 409. |
 | `POST /machines/me/requests/{id}/result` | machine token | Reports `succeeded` or `failed`, with the result or the one-sentence error. |
 
@@ -109,34 +120,30 @@ never waits on a connection to the machine.
 
 ## How fast a phone request is picked up
 
-This is the one place where the fleet pattern fits less well. A backup
-daemon can poll every few minutes. Someone holding a phone and waiting for
-"started" can't wait that long. We see three options and offer them in
-order of preference. Choosing between them is eumaeus's call:
+Someone holding a phone and waiting for "started" can't wait minutes. So
+**agent-boot asks `GET …/requests` about every 5 seconds**, and the
+heartbeat and inventory at their own slower pace ([02](02-architecture.md)).
+The cadence is ours to choose (eumaeus's Decision 27), and the design
+proposal shows why it stays cheap for eumaeus:
+- each poll is one short, read-only unit, answered with 304 when nothing
+  changed;
+- `last_seen_at` is written at most about once a minute.
 
-1. **Long-poll on `GET …/requests?wait=N`.** The call is an ordinary request
-   that eumaeus answers late, as soon as something is queued or after N
-   seconds. There is no new transport, no session and no push. Pickup takes
-   about a second, and an idle machine makes one call per N seconds.
-2. **A short `poll_after_seconds` while something is pending.** Eumaeus
-   already decides the interval. It could hand out, say, 5 seconds to every
-   machine while any request is queued for it, or for a minute after an
-   `agents_*` tool was used, and 60 seconds otherwise. There is no new
-   mechanism at all. Pickup takes about 5 seconds once the next heartbeat
-   lands.
-3. **A fixed short interval.** This is the simplest option and the most
-   wasteful.
+Pickup then takes at most about 5 seconds.
 
-Whichever is chosen, the client follows `api.serves`. If it lists the `wait`
-parameter, the client long-polls. If not, it obeys `poll_after_seconds` as
-it is given.
+**Long-poll is not requested.** In eumaeus, every unit of work holds an
+exclusive lock on its vault, and waiting inside one is refused by design. A
+safe long-poll would need new machinery there. The design proposal records
+its shape in case 5-second polling ever proves too slow, and doesn't ask
+for it. If eumaeus ever lists a long-poll route in `api.serves`, the client
+can use it.
 
 ## Errors and backoff
 
 | Response | Client does |
 |---|---|
 | 401 | Stops polling. Logs and reports "this machine's token was revoked; enroll again". The unit stays up so `status` can say why. |
-| 403, 404 on a route `api.serves` lists | Logs as a contract mismatch; retries at the heartbeat interval |
+| 403, 404 on a route `api.serves` lists | Logs as a contract mismatch; retries at its normal pace |
 | 409 on claim | Another claim won or the request expired; drops it silently |
 | 429, 5xx, network | Exponential backoff with jitter, capped at 5 minutes. Resumes the normal pace on the first success. |
 
@@ -144,12 +151,14 @@ it is given.
 
 These are for eumaeus to answer:
 
-- **Which vault holds machines, inventories and requests?** The Claude app
-  connects through OAuth, which carries the `home` vault and nothing else
-  (eumaeus `docs/oauth-and-the-home-vault.md`). The phone-facing tools
-  therefore need their data reachable from `home`, or a deliberate argument
-  for something else.
-- Should enrollment reuse the `/fleet` admin page and code format, or get
-  its own?
-- Long-poll, adaptive `poll_after_seconds`, or something else?
+- **Which vault holds machines, inventories and requests?** It can't be
+  `home`: the phone's OAuth token carries only that key, a machine token
+  carries none, and `home` is only opened per request. We propose a third
+  server-keyed vault, and argue for it in
+  [proposals/eumaeus-design.md](proposals/eumaeus-design.md), §1.
+- Should enrollment reuse the `/fleet` page and code format, or get its own?
 - What request expiry is right?
+
+**MCP results are text.** Every eumaeus tool returns readable text
+(`mcp.Done`), not JSON. The fields in [06](06-mcp-tools.md) describe what
+that text says.

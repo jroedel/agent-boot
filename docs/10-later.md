@@ -49,5 +49,5 @@ than drifted into**. Moving one into scope means updating
   ([07](07-security.md)).
 - **Several users on one machine.** One agent-boot per user would work, but
   nothing is designed for it.
-- **Push from eumaeus.** Polling (or long-polling) is enough
+- **Push from eumaeus.** Polling every few seconds is enough, and cheap there
   ([05](05-eumaeus-api.md)).
