@@ -161,6 +161,7 @@ allowed_permission_modes = ["manual", "acceptEdits", "plan"]
 default_permission_mode = "manual"
 resumable_max_age = "30d"
 allow_trust_from_phone = true         # the phone may say "I trust this folder" (04)
+allow_opening_prompt = true           # a launch from the phone may carry its first message (07)
 send_titles = true
 
 [eumaeus]

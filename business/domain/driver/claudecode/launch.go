@@ -23,7 +23,7 @@ func (d *Driver) LaunchCommand(spec driver.LaunchSpec) (driver.Command, error) {
 		return driver.Command{}, err
 	}
 
-	return driver.Command{Argv: argv, Dir: spec.Folder}, nil
+	return driver.Command{Argv: withPrompt(argv, spec.Prompt), Dir: spec.Folder}, nil
 }
 
 // ResumeCommand is the launch command with --resume <id>, in the session's
@@ -38,7 +38,7 @@ func (d *Driver) ResumeCommand(spec driver.ResumeSpec) (driver.Command, error) {
 		return driver.Command{}, err
 	}
 
-	return driver.Command{Argv: append(argv, "--resume", spec.SessionID), Dir: spec.Folder}, nil
+	return driver.Command{Argv: withPrompt(append(argv, "--resume", spec.SessionID), spec.Prompt), Dir: spec.Folder}, nil
 }
 
 // Companions are what Claude Code can have beside it: a browser, through
@@ -74,6 +74,18 @@ func (d *Driver) command(name, mode string, companions []string) ([]string, erro
 	}
 
 	return []string{path, "--remote-control", name, "--permission-mode", mode, chrome}, nil
+}
+
+// withPrompt adds the opening prompt as Claude Code's positional argument,
+// after "--", so that a prompt beginning with a dash is a prompt and never an
+// option. The session starts interactive, with the prompt as its first
+// message (or, resumed, its next one).
+func withPrompt(argv []string, prompt string) []string {
+	if prompt == "" {
+		return argv
+	}
+
+	return append(argv, "--", prompt)
 }
 
 // validSessionID is a session ID as Claude Code makes them: a UUID. Anything

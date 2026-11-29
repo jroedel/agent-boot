@@ -156,3 +156,25 @@ func TestAnArgumentTmuxWouldSplitIsRefused(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// An opening prompt can be 8 KiB of text over several lines; tmux carries
+// a command in one message of at most 16 KiB.
+func TestALongMultiLineArgumentArrivesWhole(t *testing.T) {
+	s := server(t)
+	ctx := t.Context()
+
+	arg := strings.Repeat("line of a long prompt, with $dollars and \"quotes\"\n", 160) // ~8 KiB
+	out := filepath.Join(t.TempDir(), "got")
+
+	w, err := s.NewWindow(ctx, "long", t.TempDir(), []string{"sh", "-c", `printf %s "$1" > "$2"; sleep 30`, "sh", arg, out})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer s.Kill(ctx, w.ID)
+
+	waitFor(t, func() bool {
+		b, err := os.ReadFile(out)
+		return err == nil && string(b) == arg
+	})
+}

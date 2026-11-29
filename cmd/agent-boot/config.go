@@ -56,6 +56,7 @@ type claudeCodeConfig struct {
 	ResumableMaxAge        string   `toml:"resumable_max_age"`
 	SendTitles             *bool    `toml:"send_titles"`
 	AllowTrustFromPhone    *bool    `toml:"allow_trust_from_phone"`
+	AllowOpeningPrompt     *bool    `toml:"allow_opening_prompt"`
 }
 
 type companionsConfig struct {
@@ -213,6 +214,12 @@ func (c config) defaultMode() string {
 // may unless the config says otherwise (docs/04, "Folder trust").
 func (c config) allowTrustFromPhone() bool {
 	return c.Drivers.ClaudeCode.AllowTrustFromPhone == nil || *c.Drivers.ClaudeCode.AllowTrustFromPhone
+}
+
+// allowOpeningPrompt is whether a request from the phone may carry an
+// opening prompt: it may unless the config says otherwise (docs/07).
+func (c config) allowOpeningPrompt() bool {
+	return c.Drivers.ClaudeCode.AllowOpeningPrompt == nil || *c.Drivers.ClaudeCode.AllowOpeningPrompt
 }
 
 // prefix names the tmux socket and the units (docs/02, "Configuration").

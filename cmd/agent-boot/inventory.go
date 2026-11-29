@@ -72,6 +72,7 @@ func wire(cfg config, dirs paths.Dirs, configFlag string, log *slog.Logger) wiri
 			ResumableMaxAge:    age,
 			SendTitles:         cfg.sendTitles(),
 			PermissionModes:    cfg.allowedModes(),
+			OpeningPrompt:      cfg.allowOpeningPrompt(),
 			StartedByAgentBoot: started,
 		})
 
@@ -82,6 +83,7 @@ func wire(cfg config, dirs paths.Dirs, configFlag string, log *slog.Logger) wiri
 			AllowedModes:        cfg.allowedModes(),
 			DefaultMode:         cfg.defaultMode(),
 			AllowTrustFromPhone: cfg.allowTrustFromPhone(),
+			AllowOpeningPrompt:  cfg.allowOpeningPrompt(),
 		}
 	}
 

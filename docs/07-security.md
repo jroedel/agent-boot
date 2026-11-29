@@ -19,7 +19,8 @@ For a session to do anything, **two separate accounts** have to be in hand:
 2. **Claude**: the session started is attached to the Claude account logged
    in on the machine. Only that account can drive it, through the Claude
    app or claude.ai. Someone who can queue requests but isn't me can start
-   a session, but can't type into it.
+   a session, and, with an opening prompt, give it its first message, but
+   can't type anything after that, or answer it when it asks permission.
 
 The local rules exist so that the first account alone can never do more
 than start, resume or stop an agent in a place I have listed.
@@ -40,6 +41,7 @@ convenience, never a guarantee:
 | Permission mode | not in `allowed_permission_modes`. It is refused, not downgraded. The mode is always passed explicitly, because Remote Control would otherwise turn on auto mode ([04](04-drivers.md)). |
 | Companions | not enabled in this machine's config, not usable by the driver, or not available now |
 | Folder trust | the folder isn't trusted by the driver and the request lacks `trust_folder`, or it has `trust_folder` and the machine sets `allow_trust_from_phone = false` |
+| Opening prompt | from the phone on a machine that sets `allow_opening_prompt = false`; longer than 8 KiB; not UTF-8 text; or holding a control character other than a newline or a tab |
 | Name | longer than 64 characters, or contains anything other than letters, digits, space, `-`, `_` and `.` |
 | Expiry | `expires_at` has passed |
 
@@ -49,6 +51,33 @@ fixed parts and validated values, and runs it without a shell (`exec`, not
 `sh -c`). A name goes in as one argument. The only way to run something
 other than the agent is to change agent-boot's code, which is a reviewed
 pull request ([08](08-install-update-and-releases.md)).
+
+## An opening prompt
+
+A launch or resume may carry a prompt, the session's first (or next)
+message ([04](04-drivers.md)), so that "start Claude in sum-app and fix the
+flaky test" is one step from the phone. It changes the promise above:
+someone who can queue requests can now tell the agent what to do first,
+which before took the Claude account. What still limits it:
+
+- **The permission mode decides what the agent may do without asking.** In
+  `manual` and `plan`, the defaults, it asks in the Claude app before
+  editing a file or running a command, and only the Claude account can
+  answer. In `acceptEdits` it edits without asking. Reading files in the
+  folder is allowed in every mode.
+- **A machine can refuse prompts from the phone** (`allow_opening_prompt`,
+  on by default). One typed at the desk is always allowed. The inventory
+  reports the setting as the driver's `opening_prompt`, so eumaeus can
+  refuse a prompt for a machine that wouldn't take it before queueing it.
+- **It is checked like everything else**: at most 8 KiB of text, no control
+  characters but newlines and tabs. It goes to the agent as one argument,
+  after `--`, never through a shell.
+- **It is conversation, so it is treated as conversation**: never logged,
+  never in the inventory, never in the started-sessions file.
+
+Eumaeus carrying a prompt at all is proposed in
+[eumaeus#343](https://github.com/jroedel/eumaeus/issues/343); its contract
+says today that prompts never cross its API.
 
 ## Trusting a folder is my decision
 
@@ -83,8 +112,9 @@ Only the inventory ([03](03-inventory.md)) and request results:
   the last few lines of the terminal. That output is the agent's own startup
   text, never conversation.
 
-**Never:** prompts, replies, transcripts, file contents, environment
-variables, or anything from `~/.claude` except the fields listed in
+**Never:** prompts (an opening prompt arrives from eumaeus, and nothing
+goes back), replies, transcripts, file contents, environment variables, or
+anything from `~/.claude` except the fields listed in
 [03](03-inventory.md).
 
 ## Secrets on the machine

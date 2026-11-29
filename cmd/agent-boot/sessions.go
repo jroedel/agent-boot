@@ -89,6 +89,7 @@ func launchCommand(args []string, stdout, stderr io.Writer) int {
 	mode := f.fs.String("mode", "", "the permission mode (default: the config's default_permission_mode)")
 	trust := f.fs.Bool("trust", false, "you trust this folder: answer the agent's trust prompt yes")
 	withBrowser := f.fs.Bool("browser", false, "give the agent a Chrome window to drive, starting Chrome if it isn't running")
+	prompt := f.fs.String("prompt", "", "the session's first message (quote it)")
 	drv := f.fs.String("driver", claudecode.Name, "the agent to start")
 
 	pos, err := f.parse(args)
@@ -97,7 +98,7 @@ func launchCommand(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if len(pos) != 1 {
-		fmt.Fprintln(stderr, "usage: agent-boot launch <folder> [--name <name>] [--mode <mode>] [--browser] [--trust]")
+		fmt.Fprintln(stderr, "usage: agent-boot launch <folder> [--name <name>] [--mode <mode>] [--browser] [--prompt <text>] [--trust]")
 		return 2
 	}
 
@@ -116,7 +117,7 @@ func launchCommand(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	res, err := w.runner.Launch(ctx, runner.Launch{Driver: *drv, Folder: folder, Name: *name, PermissionMode: *mode, Companions: companionsFlag(*withBrowser), TrustFolder: *trust})
+	res, err := w.runner.Launch(ctx, runner.Launch{Driver: *drv, Folder: folder, Name: *name, PermissionMode: *mode, Companions: companionsFlag(*withBrowser), Prompt: *prompt, TrustFolder: *trust})
 
 	return report(res, err, stdout, stderr)
 }
@@ -127,6 +128,7 @@ func resumeCommand(args []string, stdout, stderr io.Writer) int {
 	mode := f.fs.String("mode", "", "the permission mode (default: the config's default_permission_mode)")
 	trust := f.fs.Bool("trust", false, "you trust the session's folder: answer the agent's trust prompt yes")
 	withBrowser := f.fs.Bool("browser", false, "give the agent a Chrome window to drive, starting Chrome if it isn't running")
+	prompt := f.fs.String("prompt", "", "the session's next message (quote it)")
 	drv := f.fs.String("driver", claudecode.Name, "the agent the session belongs to")
 
 	pos, err := f.parse(args)
@@ -135,7 +137,7 @@ func resumeCommand(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if len(pos) != 1 {
-		fmt.Fprintln(stderr, "usage: agent-boot resume <session-id> [--name <name>] [--mode <mode>] [--browser] [--trust]")
+		fmt.Fprintln(stderr, "usage: agent-boot resume <session-id> [--name <name>] [--mode <mode>] [--browser] [--prompt <text>] [--trust]")
 		return 2
 	}
 
@@ -148,7 +150,7 @@ func resumeCommand(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	res, err := w.runner.Resume(ctx, runner.Resume{Driver: *drv, SessionID: pos[0], Name: *name, PermissionMode: *mode, Companions: companionsFlag(*withBrowser), TrustFolder: *trust})
+	res, err := w.runner.Resume(ctx, runner.Resume{Driver: *drv, SessionID: pos[0], Name: *name, PermissionMode: *mode, Companions: companionsFlag(*withBrowser), Prompt: *prompt, TrustFolder: *trust})
 
 	return report(res, err, stdout, stderr)
 }

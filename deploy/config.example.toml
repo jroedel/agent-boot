@@ -25,6 +25,7 @@ default_permission_mode  = "manual"
 resumable_max_age        = "30d"
 send_titles              = true
 allow_trust_from_phone   = true        # the phone may say "I trust this folder" (docs/04)
+allow_opening_prompt     = true        # a launch from the phone may carry its first message (docs/07)
 
 [companions.browser]
 enabled         = true
