@@ -23,7 +23,7 @@ until agent-boot asks for it.
 ## Commands
 
 ```
-agent-boot daemon            the service: the poll loop, run by systemd
+agent-boot daemon            the service: the poll loop, run by systemd (--config for development)
 agent-boot enroll <code>     trade a one-time enrollment code for this machine's token
 agent-boot status            this machine's view of itself: version, enrolled?, last contact, sessions
 agent-boot inventory         print what would be reported, as JSON, without sending it
@@ -145,6 +145,7 @@ nothing. It has no secrets: the machine token is in its own file.
 ```toml
 machine_name = "desk"                 # shown on the phone; defaults to the hostname
 eumaeus_url  = "https://terraboskamp.org"
+log_level    = "info"
 
 roots = ["/opt/projects"]             # required; no default
 max_depth = 3
@@ -159,6 +160,9 @@ resumable_max_age = "30d"
 allow_trust_from_phone = true         # the phone may say "I trust this folder" (04)
 send_titles = true
 
+[eumaeus]
+enabled = false                       # on once eumaeus serves its side (05)
+
 [companions.browser]
 enabled = true
 browser_command = ["google-chrome"]
@@ -167,7 +171,13 @@ browser_command = ["google-chrome"]
 popup_on_launch = true                # a window pops up for each session started while logged into the desktop
 autostart_attach = true               # open the sessions' terminals at desktop login
 # desk_terminal = ["ptyxis", "--new-window", "--"]   # optional; default is xdg-terminal-exec
+
+[dev]
+prefix = "abdev"                      # development only: its own tmux socket and unit names
 ```
+
+The full, commented example is `deploy/config.example.toml`, and a test
+makes sure it always loads.
 
 ## Open questions
 

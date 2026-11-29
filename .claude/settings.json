@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(gh secret *)",
+      "Bash(gh variable *)",
+      "Bash(gh pr merge*)",
+      "Bash(gh workflow run*)",
+      "Bash(git tag*)",
+      "Bash(git push * v*.*.*)",
+      "Bash(git push * refs/tags/*)",
+      "Bash(git push --tags*)",
+      "Bash(git push * --tags*)",
+      "Bash(gh release *)",
+      "Bash(git push origin main*)",
+      "Bash(git push * main)",
+      "Bash(git push * HEAD:main*)",
+      "Read(~/.config/agent-boot/**)",
+      "Edit(~/.config/agent-boot/**)",
+      "Read(~/.local/share/agent-boot/**)",
+      "Edit(~/.local/share/agent-boot/**)",
+      "Edit(~/.config/systemd/user/agent-boot*)",
+      "Bash(systemctl --user * agent-boot*)",
+      "Bash(*~/.local/bin/agent-boot *)",
+      "Bash(deploy/linux/install.sh*)",
+      "Bash(./deploy/linux/install.sh*)",
+      "Bash(bash deploy/linux/install.sh*)",
+      "Bash(bash ./deploy/linux/install.sh*)",
+      "Read(./secrets.env)",
+      "Read(./secrets.env.tmp)",
+      "Read(./config.toml)",
+      "Bash(make release-keygen*)",
+      "Bash(make release-public-key*)",
+      "Bash(make release-send-secret*)",
+      "Bash(make release-status*)",
+      "Bash(go run ./scripts/releasekey*)",
+      "Bash(go run scripts/releasekey*)"
+    ]
+  }
+}

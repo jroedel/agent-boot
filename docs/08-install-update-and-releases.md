@@ -79,7 +79,10 @@ unchanged in substance:
 1. **Trigger**: every push to `main`, except changes only to `docs/**`,
    `**.md` or `.claude/**`. A docs-only merge releases nothing. Releases run
    one at a time, in merge order (`concurrency: release`, never cancelled).
-2. **Version**: semver, from the latest published release.
+2. **Version**: semver, from the latest published release. The first
+   release is v0.0.1; the releases on the way to the first usable one are
+   v0.0.N, and the pull request that makes it usable at the desk carries
+   `release: minor`, which makes it v0.1.0.
    `scripts/releaseversion` bumps the patch by default, or the minor or
    major version when the merged PR carries the label `release: minor` or
    `release: major`. A commit that was already released is skipped. **Nobody
@@ -157,7 +160,27 @@ A person makes it once, before the first release. Agents never touch it.
 keeps the config and the token, says where they are, and never stops running
 sessions. Revoking the machine is done on eumaeus.
 
+## Testing it
+
+`make selfupdate-e2e` runs every case in Docker, against a fake GitHub on a
+network with no way out, with a throwaway key. The `update` command meets
+every kind of broken release (wrong hash, truncated, unsigned, wrongly
+signed, a pre-release, a draft, a downgrade, a folder it can't write). The
+daemon runs under `scripts/selfupdate-e2e/supervise`, which restarts it as
+`Restart=always` does: it installs a good release, exits 75 and comes back
+as it; and a release that crashes at every start is rolled back at the
+fourth start and refused afterwards. The release workflow also runs the
+previous published release against the candidate, signed with the real key.
+
 ## Open questions
+
+- **A release that hangs instead of crashing.** Probation counts starts, so
+  a release that starts and then hangs forever, without reaching its first
+  `/healthz`, is never restarted and never rolled back: systemd sees a
+  running service. reconcile-checks covers this with the old process
+  watching the new one, which a daemon doesn't have. systemd's watchdog
+  (`WatchdogSec` with `sd_notify`) would cover it. Worth adding, or is the
+  smoke test plus probation enough for now?
 
 - Is linux/amd64 the only target for now, or is linux/arm64 wanted for a
   Raspberry Pi or ARM laptop?

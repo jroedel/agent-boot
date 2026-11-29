@@ -1,0 +1,45 @@
+# agent-boot's systemd USER unit (docs/08-install-update-and-releases.md,
+# "The unit"). deploy/linux/install.sh installs it; by hand:
+#
+#   mkdir -p ~/.config/systemd/user
+#   cp agent-boot.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now agent-boot
+#   loginctl enable-linger "$USER"     # keep it running when nobody is logged in
+#
+# A user unit, not a system one, and not a dedicated account: the sessions it
+# starts must be logged into Claude Code as the person who uses it, and that
+# login lives in their home (docs/02, "One binary, one user, outbound only").
+#
+# Lingering is what makes "a machine that is switched on but not logged into"
+# still answer the phone: without it the user's systemd manager, and this
+# unit with it, stops when the last login ends.
+
+[Unit]
+Description=agent-boot - brings coding agents online on request
+Documentation=https://github.com/jroedel/agent-boot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/agent-boot daemon
+
+# Always, with a short delay. Exit 75 after a self-update is how the new
+# version starts (docs/08, "Updating itself"), and a crash is restarted too:
+# probation counts the starts and goes back to the previous version after
+# three failures.
+Restart=always
+RestartSec=10s
+
+StandardOutput=journal
+StandardError=journal
+
+# Sandboxing for the daemon only. The sessions it starts are created by the
+# user's systemd manager in scopes of their own (docs/02, "Process model"),
+# so they inherit none of this and run as a session started at the desk does.
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

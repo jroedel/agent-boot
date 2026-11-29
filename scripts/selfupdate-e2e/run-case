@@ -1,0 +1,204 @@
+#!/bin/bash
+# shellcheck disable=SC2015  # good() always succeeds, so "A && good || bad" is an if-then-else here
+#
+# run-case — one machine, one release, one expectation. Runs inside the
+# container; ../run says what through the environment:
+#
+#   CURRENT_VERSION  what is installed to begin with
+#   NEXT_VERSION     what the release offers
+#   EXPECT           updated | refused | no-key | nothing-to-do | not-writable
+#                    | daemon-updated | daemon-rolled-back
+#   INSTALL_DIR      where the program is installed (default: the user's own)
+#   INSTALL_OWNER    who owns that folder (default: the user)
+#
+# Mounted read-only at /in: ca.pem, and current, the program to install.
+#
+# Carried over from reconcile-checks' run-case. The `update` cases are the
+# same; the desktop cases (first run, Update now, the relaunch watched over
+# /healthz) are replaced by the daemon's: under supervise, which restarts the
+# program as systemd's Restart=always does, the daemon checks, installs,
+# exits 75 and comes back as the new version (docs/08, "Updating itself").
+
+set -uo pipefail
+
+: "${INSTALL_DIR:=/home/dev/.local/bin}"
+: "${INSTALL_OWNER:=dev}"
+: "${CURRENT_VERSION:?}"
+: "${NEXT_VERSION:?}"
+: "${EXPECT:?}"
+
+PERSON=dev
+HOME_DIR=/home/$PERSON
+EXE="$INSTALL_DIR/agent-boot"
+CONFIG="$HOME_DIR/test-config/config.toml"
+
+fail=0
+
+note() { printf '      %s\n' "$*"; }
+bad()  { printf '      \033[31mFAIL\033[0m %s\n' "$*"; fail=1; }
+good() { printf '      \033[32mok\033[0m   %s\n' "$*"; }
+
+# The harness CA in the system's trust store, not SSL_CERT_FILE: what wants
+# proving is that the program's own TLS check against the system's roots
+# passes, not that it honours a variable.
+cp /in/ca.pem /usr/local/share/ca-certificates/harness.crt
+update-ca-certificates >/dev/null 2>&1
+
+as_person() { runuser -u "$PERSON" -- env HOME="$HOME_DIR" "$@"; }
+
+if [ "$INSTALL_OWNER" = root ]; then
+  mkdir -p "$INSTALL_DIR"
+else
+  as_person mkdir -p "$INSTALL_DIR"
+fi
+
+install -m 0755 -o "$INSTALL_OWNER" /in/current "$EXE"
+
+# A test config with its own state directory, as development always uses
+# (CLAUDE.md, section 6).
+as_person mkdir -p "$(dirname "$CONFIG")" "$HOME_DIR/projects"
+as_person tee "$CONFIG" >/dev/null <<EOF
+roots = ["$HOME_DIR/projects"]
+EOF
+
+installed() { as_person "${1:-$EXE}" version 2>&1 | head -1; }
+
+note "installed: $(installed)"
+note "in $INSTALL_DIR ($(stat -c '%A %U' "$INSTALL_DIR")), run by $PERSON"
+
+# supervise runs the daemon as systemd would and records each start in $LOG.
+LOG=/tmp/supervise.log
+supervise() { # max-starts stay-seconds
+  as_person /harness/supervise "$EXE" "$1" "$LOG" "$2" --config "$CONFIG" --first-update-check 1s
+}
+
+show_log() { grep -E '^start|gave up|update|version|probation|went back|refus|installed' "$LOG" | sed 's/^/      log | /' | tail -"${1:-20}"; }
+
+# ---------------------------------------------------------------------------
+# The daemon, as systemd runs it: it checks, installs, exits 75, and comes
+# back as the new version, which passes probation by answering /healthz.
+# ---------------------------------------------------------------------------
+
+if [ "$EXPECT" = daemon-updated ]; then
+  supervise 4 15
+
+  grep -q "^start 1: agent-boot $CURRENT_VERSION " "$LOG" && good "started as $CURRENT_VERSION" \
+                                                        || bad "the first start wasn't $CURRENT_VERSION"
+  grep -q "^start 1 exited 75" "$LOG" && good "installed the update and exited 75 for systemd" \
+                                      || bad "the first start didn't exit 75"
+  grep -q "^start 2: agent-boot $NEXT_VERSION " "$LOG" && good "came back as $NEXT_VERSION" \
+                                                      || bad "the second start wasn't $NEXT_VERSION"
+  grep -q "^start 2 stayed up" "$LOG" && good "and stayed up" || bad "$NEXT_VERSION didn't stay up"
+
+  [ ! -e "$EXE.probation" ] && good "probation passed" || bad "still on probation: $(cat "$EXE.probation")"
+  [ ! -e "$EXE.old" ] && good "the previous version was removed once the new one passed" \
+                      || bad "$EXE.old is still there"
+
+  show_log
+  exit "$fail"
+fi
+
+# ---------------------------------------------------------------------------
+# A release that installs, then fails at every start: probation gives up on
+# it at the fourth start, puts the previous version back, and exits 75; the
+# previous version comes back and doesn't fetch the bad one again.
+# ---------------------------------------------------------------------------
+
+if [ "$EXPECT" = daemon-rolled-back ]; then
+  supervise 8 15
+
+  grep -q "^start 1 exited 75" "$LOG" && good "installed $NEXT_VERSION and exited 75" \
+                                      || bad "the first start didn't install the update"
+
+  last=$(grep '^start [0-9]*:' "$LOG" | tail -1)
+
+  [[ "$last" == *" $CURRENT_VERSION "* ]] && good "the last start was $CURRENT_VERSION again" \
+                                         || bad "the last start was: $last"
+  grep -q "stayed up" "$LOG" && good "and it stayed up" || bad "nothing stayed up"
+
+  [[ "$(installed)" == *" $CURRENT_VERSION "* ]] && good "the program on the disk is $CURRENT_VERSION again" \
+                                                || bad "the program on the disk is $(installed)"
+
+  grep -qx "$NEXT_VERSION" "$EXE.refused" 2>/dev/null && good "$NEXT_VERSION is on the refused list" \
+                                                     || bad "$NEXT_VERSION is not refused"
+
+  [ ! -e "$EXE.probation" ] && good "probation is over" || bad "probation outlived the rollback"
+
+  show_log
+  exit "$fail"
+fi
+
+# ---------------------------------------------------------------------------
+# Everything else: `agent-boot update`, and what it left.
+# ---------------------------------------------------------------------------
+
+as_person "$EXE" update >/tmp/update.log 2>&1
+status=$?
+
+sed 's/^/      | /' /tmp/update.log
+
+now="$(installed)"
+
+case "$EXPECT" in
+  updated)
+    [ "$status" -eq 0 ] && good "exit 0" || bad "exit $status, wanted 0"
+
+    [[ "$now" == *" $NEXT_VERSION "* ]] && good "the program on the disk is now $NEXT_VERSION" \
+                                       || bad "it reports $now, wanted $NEXT_VERSION"
+
+    if [ -f "$EXE.old" ] && [[ "$(installed "$EXE.old")" == *" $CURRENT_VERSION "* ]]; then
+      good "$CURRENT_VERSION was kept beside it as .old"
+    else
+      bad "no usable .old was kept"
+    fi
+
+    [ -f "$EXE.probation" ] && good "the new version is on probation: $(tr -d '\n' <"$EXE.probation")" \
+                            || bad "the new version is not on probation"
+    ;;
+
+  refused)
+    [ "$status" -ne 0 ] && good "exit $status" || bad "exit 0: a bad release was accepted"
+
+    [[ "$now" == *" $CURRENT_VERSION "* ]] && good "still $CURRENT_VERSION: nothing was replaced" \
+                                          || bad "it reports $now: changed by a release it refused"
+
+    [ -e "$EXE.old" ] && bad "an .old was left by an update that didn't happen" || good "no .old: the swap never started"
+    [ -e "$EXE.probation" ] && bad "a refused release was put on probation"
+    ;;
+
+  no-key)
+    [ "$status" -ne 0 ] && good "exit $status" || bad "exit 0: a build with no key updated"
+
+    grep -q "without the key" /tmp/update.log && good "said it was built without the key" \
+                                              || bad "didn't say why"
+
+    [[ "$now" == *" $CURRENT_VERSION "* ]] && good "still $CURRENT_VERSION" || bad "changed anyway: $now"
+    ;;
+
+  not-writable)
+    [ "$status" -ne 0 ] && good "exit $status" || bad "exit 0: wanted a refusal"
+
+    grep -q "can't write to its own folder" /tmp/update.log && good "said it can't write to its own folder" \
+                                                           || bad "didn't say why, in words a person can act on"
+
+    [[ "$now" == *" $CURRENT_VERSION "* ]] && good "still $CURRENT_VERSION" || bad "changed anyway: $now"
+    ;;
+
+  nothing-to-do)
+    [ "$status" -eq 0 ] && good "exit 0: nothing to do is not an error" || bad "exit $status"
+
+    [[ "$now" == *" $CURRENT_VERSION "* ]] && good "still $CURRENT_VERSION" || bad "replaced itself: $now"
+    ;;
+
+  *)
+    bad "unknown EXPECT=$EXPECT"
+    ;;
+esac
+
+# A .new or .probe left in the program's folder is a file somebody finds a
+# year later and can't explain.
+for leftover in "$EXE.new" "$EXE.probe"; do
+  [ -e "$leftover" ] && bad "left $leftover behind"
+done
+
+exit "$fail"
