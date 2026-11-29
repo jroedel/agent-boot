@@ -1,0 +1,167 @@
+# 08: Install, update and releases
+
+The machines agent-boot runs on are the ones I am away from. That is the
+whole point. So **it has to keep itself up to date, and every merge to
+`main` has to be the update it gets**, with nobody at the keyboard.
+
+Almost everything here is carried over from two sibling projects:
+
+- [reconcile-checks](https://github.com/jroedel/reconcile-checks)
+  `docs/10-install-update-and-releases.md`, for the release pipeline, the
+  signing and the update steps;
+- [sion-backup](https://github.com/jroedel/sion-backup), for running as a
+  systemd daemon: restarting through systemd, hourly checks, and probation
+  decided at start.
+
+Read the pull request a rule came from before changing it.
+
+## Installing
+
+`deploy/linux/install.sh`, run as the user (it refuses to run under
+`sudo`):
+
+1. Downloads the latest release's `agent-boot-linux-amd64` and `SHA256SUMS`
+   (and `.sig`), verifies them, and installs the binary to
+   `~/.local/bin/agent-boot`.
+2. Writes `~/.config/agent-boot/config.toml` from the example, if there
+   isn't one, and stops so a person can set `roots` and `machine_name`.
+3. Installs `~/.config/systemd/user/agent-boot.service` and
+   `agent-boot-tmux.service`, runs `systemctl --user daemon-reload`, then
+   `enable --now` for both. If asked, it also installs the autostart entry
+   that opens `agent-boot attach` at desktop login
+   ([04](04-drivers.md), "Seeing it at the desk").
+4. Runs `loginctl enable-linger "$USER"`. Without linger, the user's systemd
+   manager stops when the last login ends, and a machine that is switched on
+   but not logged into would never pick up a request. That machine is
+   exactly the case this tool is for.
+5. Checks that `tmux` and each enabled driver's agent (`claude`) are on the
+   unit's PATH, and says what to install if not.
+
+Then **enrollment**: the admin mints a one-time code on eumaeus
+([05](05-eumaeus-api.md)), and on the machine a person runs
+`agent-boot enroll <code>`. The token is written 0600 and the unit picks it
+up on its next loop. The code is the only thing ever typed. Nothing secret
+goes into the config.
+
+### The unit
+
+```ini
+[Unit]
+Description=agent-boot — brings coding agents online on request
+Documentation=https://github.com/jroedel/agent-boot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/agent-boot daemon
+Restart=always
+RestartSec=10s
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
+```
+
+The sandboxing applies to agent-boot only. Sessions are started by the user
+manager in their own scopes ([02](02-architecture.md), "Process model"), so
+they inherit none of it. They run exactly as a session started at the
+desk would.
+
+## Push to deploy: a merge to `main` is a release
+
+This is reconcile-checks' pipeline (`.github/workflows/release.yml`),
+unchanged in substance:
+
+1. **Trigger**: every push to `main`, except changes only to `docs/**`,
+   `**.md` or `.claude/**`. A docs-only merge releases nothing. Releases run
+   one at a time, in merge order (`concurrency: release`, never cancelled).
+2. **Version**: semver, from the latest published release.
+   `scripts/releaseversion` bumps the patch by default, or the minor or
+   major version when the merged PR carries the label `release: minor` or
+   `release: major`. A commit that was already released is skipped. **Nobody
+   tags by hand.** Publishing the release creates the tag.
+3. **Build**: `make release-all` builds `dist/agent-boot-linux-amd64` with
+   `-trimpath -ldflags '-s -w -X main.version=… -X main.releaseKey=…'`.
+   `make checksums` writes `SHA256SUMS`, and `scripts/releasekey sign`
+   writes `SHA256SUMS.sig` (raw Ed25519 over the file, base64).
+4. **Gates**, in order:
+   - lint and unit tests again, on the merged commit;
+   - the signature verifies against the committed `release-key.pub`;
+   - the binary's `version` output shows the real key;
+   - `make selfupdate-e2e` passes: in Docker, against a fake GitHub, the
+     previous published release updates itself to this candidate;
+   - the draft release has every file in `dist/`.
+5. **Publish**: the draft becomes the release. Every machine picks it up
+   within the hour.
+
+`ready` job: if `release-key.pub` isn't committed yet, the workflow warns
+and releases nothing. If the key is there but the secret isn't, it fails.
+
+**The repository is public**, so the updater needs no GitHub token. It reads
+`releases/latest` and downloads assets by their public URLs, just as
+reconcile-checks and sion-backup do.
+
+## Updating itself
+
+**When:** at start, then hourly (sion-backup's `updateCheckEvery`), plus
+`agent-boot update`. An update never interrupts a request in progress. It
+waits until the request has been handled and its result reported.
+
+**How**, in reconcile-checks' order (`foundation/selfupdate`, copied):
+
+1. Ask GitHub for the latest release. Refuse drafts and pre-releases.
+2. Accept only a strict `vX.Y.Z` newer than the running version and not on
+   the local refused list. A development build (`git describe` output, never
+   a strict version) never updates.
+3. Check that `~/.local/bin` is writable by creating a file there.
+4. Download to `agent-boot.new` beside the binary, hashing as it streams.
+5. **Verify** the SHA-256 against `SHA256SUMS`, and `SHA256SUMS` against its
+   Ed25519 signature, using the public key compiled into the running binary.
+6. **Smoke test**: `agent-boot.new version` must print the expected version.
+7. **Swap**: rename the current binary to `.old`, then `.new` into its
+   place. If the second rename fails, undo the first.
+8. **Restart by exiting with code 75.** systemd (`Restart=always`) starts the
+   new binary. This is sion-backup's daemon pattern. A daemon has a service
+   manager, so it doesn't re-exec itself.
+
+Sessions keep running throughout, because they aren't in the unit's cgroup.
+
+**Probation and rollback** (sion-backup#22): the new version is on probation
+until it has loaded its config and completed one successful heartbeat with
+eumaeus. If eumaeus is unreachable, a passing `/healthz` and inventory scan
+are enough, so an eumaeus outage doesn't roll back every machine. The check
+runs **before anything else is wired up**, so a version that crashes during
+wiring still gets rolled back. After three failed starts, the program checks
+that `.old` still runs, swaps back, adds the version to `.refused`, and
+starts the old version.
+
+## The release signing key
+
+A person makes it once, before the first release. Agents never touch it.
+
+1. `make release-keygen` makes the Ed25519 pair and writes the private half
+   to `secrets.env` (gitignored; its shape is documented in
+   `secrets.env.example`). It refuses if a key is already there.
+2. The person saves `secrets.env` in the password vault and commits
+   `release-key.pub` by pull request.
+3. `make release-send-secret` checks the two halves are one pair, then sets
+   the `RELEASE_SIGNING_KEY` Actions secret.
+
+## Uninstalling
+
+`agent-boot uninstall` disables and removes the unit and the binary. It
+keeps the config and the token, says where they are, and never stops running
+sessions. Revoking the machine is done on eumaeus.
+
+## Open questions
+
+- Is linux/amd64 the only target for now, or is linux/arm64 wanted for a
+  Raspberry Pi or ARM laptop?
+- Should the install script also do the enrollment, by taking the code as
+  an argument?
+- Probation passes on the first eumaeus heartbeat or on local health when
+  eumaeus is down. Is that the right definition of "the new version works"?
