@@ -25,7 +25,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+	"unsafe"
 
 	"github.com/jroedel/agent-boot/deploy"
 	"github.com/jroedel/agent-boot/foundation/install"
@@ -443,13 +445,18 @@ func onPath(dir string) bool {
 }
 
 // isTerminal reports whether r is a terminal a person can answer at.
+//
+// By asking for its terminal settings (TCGETS), which only a terminal has.
+// "Is it a character device?" is not enough: /dev/null is one, and an
+// installer run with </dev/null asked a question nobody could answer.
 func isTerminal(r io.Reader) bool {
 	f, ok := r.(*os.File)
 	if !ok {
 		return false
 	}
 
-	info, err := f.Stat()
+	var t syscall.Termios
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&t)))
 
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
+	return errno == 0
 }

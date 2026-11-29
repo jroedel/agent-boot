@@ -8,6 +8,7 @@
 //	agent-boot                            a downloaded release, run: installs itself
 //	agent-boot install [--roots <dirs>]   install (or reinstall) the program, its config and its service
 //	agent-boot uninstall                  remove the service and the program; never the config or state
+//	agent-boot inventory [--config <path>] what would be reported, as JSON, without sending it
 //	agent-boot daemon [--config <path>]   the service
 //	agent-boot version                    version, system, Go, and the update key's fingerprint
 //	agent-boot update [--check|--forget]  install a newer release now, or only say whether there is one
@@ -57,6 +58,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return installCommand(args[1:], os.Stdin, stdout, stderr)
 	case "uninstall":
 		return uninstallCommand(stdout, stderr)
+	case "inventory":
+		return inventoryCommand(args[1:], stdout, stderr)
 	case "daemon":
 		return daemonCommand(args[1:], stderr)
 	case "update":
@@ -76,6 +79,7 @@ func usage(w io.Writer) {
 	fmt.Fprint(w, `usage:
   agent-boot install [--roots <dirs>]   install the program, its config and its service (safe to run again)
   agent-boot uninstall                  remove the service and the program; never the config or state
+  agent-boot inventory [--config <path>] the folders and sessions it would report, as JSON
   agent-boot daemon [--config <path>]   the service, as systemd runs it
   agent-boot version                    version, system, Go, and the update key's fingerprint
   agent-boot update [--check|--forget]  install a newer release now, or only say whether there is one
