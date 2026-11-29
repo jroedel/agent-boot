@@ -100,7 +100,7 @@ This repository uses the same Ardan Labs layering as its siblings
 
 ```
 cmd/agent-boot/                         main, the commands, wiring, the probation check
-app/domain/requestapp/                  turning an eumaeus request into a driver call and a result
+app/domain/requestapp/                  the eumaeus conversation: requests into runner calls and results, heartbeat, inventory, backoff
 business/domain/inventory/inventorybus/ folders + sessions → a snapshot and its hash
 business/domain/driver/                 the Driver interface and the runner (tmux window + scope) all drivers share ([04])
 business/domain/driver/claudecode/      the Claude Code driver

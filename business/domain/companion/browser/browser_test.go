@@ -107,12 +107,12 @@ func TestNoBrowserWithoutADesktop(t *testing.T) {
 	r.desktop = false
 
 	a := r.b.Check(t.Context())
-	if a.Available || !strings.Contains(a.Problem, "Nobody is logged into the desktop on desk") {
+	if a.Available || !strings.Contains(a.Reason, "Nobody is logged into the desktop on desk") {
 		t.Errorf("availability = %+v", a)
 	}
 
 	err := r.b.Ensure(t.Context())
-	if u, ok := errors.AsType[companion.Unavailable](err); !ok || u.Problem != a.Problem {
+	if u, ok := errors.AsType[companion.Unavailable](err); !ok || u.Reason != a.Reason {
 		t.Errorf("err = %v", err)
 	}
 
@@ -127,7 +127,7 @@ func TestNoBrowserWithoutTheExtensionsHost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if a := r.b.Check(t.Context()); a.Available || !strings.Contains(a.Problem, "claude --chrome") {
+	if a := r.b.Check(t.Context()); a.Available || !strings.Contains(a.Reason, "claude --chrome") {
 		t.Errorf("availability = %+v", a)
 	}
 
@@ -142,7 +142,7 @@ func TestNoBrowserWithoutChrome(t *testing.T) {
 	r := newRig(t)
 	t.Setenv("PATH", t.TempDir())
 
-	if a := r.b.Check(t.Context()); a.Available || !strings.Contains(a.Problem, "google-chrome") {
+	if a := r.b.Check(t.Context()); a.Available || !strings.Contains(a.Reason, "google-chrome") {
 		t.Errorf("availability = %+v", a)
 	}
 }

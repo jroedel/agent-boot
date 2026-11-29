@@ -548,7 +548,7 @@ func (r *Runner) ensureCompanions(ctx context.Context, p Policy, names []string)
 
 		if err := c.Ensure(ctx); err != nil {
 			if u, ok := errors.AsType[companion.Unavailable](err); ok {
-				return driver.Refusef("%s", u.Problem)
+				return driver.Refusef("%s", u.Reason)
 			}
 
 			return err

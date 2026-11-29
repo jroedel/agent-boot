@@ -1,0 +1,835 @@
+# OpenAPI description of the Eumaeus workbench API.
+#
+# The machine-facing half of Workbench: what agent-boot, on each of the
+# owner's own computers, calls to report what is there and to pick up the
+# launch, resume and stop requests the owner made from the phone or the
+# /workbench/ page. docs/workbench.md is the reasoning; this file is the wire.
+#
+# Written here first, before the handlers, for the reason docs/openapi.yaml
+# moved here from sion-backup: a contract owned by the client can only describe
+# what the client last believed. agent-boot asked in #335 to vendor this file
+# rather than keep a description of its own.
+#
+# What keeps it honest is the same pair as the fleet's:
+#
+#   make api-check      the document is valid OpenAPI and every example in it
+#                       matches its own schema.
+#   TestTheSpecLists…   a Go test in app/domain/workbenchapp that fails when a
+#                       route is served and not described below, or described
+#                       and not served.
+openapi: 3.1.0
+
+info:
+  title: Eumaeus workbench API
+  version: 1.0.0
+  summary: Enrolment, inventory and session requests for agent-boot.
+  description: |
+    Six endpoints, spoken by `agent-boot` on each of the owner's computers.
+
+    The shape follows the backup fleet API (`docs/openapi.yaml`) on purpose,
+    so there is nothing new about how a machine authenticates or is polled:
+    a one-time code becomes a per-machine token, the machine asks and the
+    server answers, and the server never connects to a machine.
+
+    **The cadence is the client's.** Nothing in a response says when to ask
+    again. agent-boot asks `GET /machines/me/requests` about every five
+    seconds, because somebody holding a phone is waiting for "started"; this
+    end owes an answer that is correct and cheap whenever it is asked for, and
+    an unchanged answer is a `304`.
+
+    **What crosses this API from a conversation, and what never does.** One
+    thing goes to a computer: an opening prompt the owner wrote, carried one
+    way, to the one computer that claims the request, once -- in the claim's
+    response and nowhere else, and cleared from this server in the same
+    moment. Replies, transcripts and file contents never cross it. Session
+    titles are the one piece of conversation-derived text that comes back, and
+    a machine can stop sending them.
+
+    ## Asking what is here
+
+    `GET /machines/me` carries `api.serves`, every route this deployment
+    answers as `METHOD /path`. Do not infer a feature from a `404`; ask.
+  license:
+    name: MIT
+    identifier: MIT
+
+servers:
+  - url: https://eumaeus.example.org/api/workbench/v1
+    description: Replace with the installation's own host.
+
+security:
+  - machineToken: []
+
+tags:
+  - name: enrollment
+    description: Turning a one-time code into a machine.
+  - name: machine
+    description: The heartbeat, and what the machine reports about itself.
+  - name: requests
+    description: Launch, resume and stop requests, from queued to finished.
+
+paths:
+  /enrollments/claim:
+    post:
+      tags: [enrollment]
+      operationId: claimEnrollment
+      summary: Exchange a one-time code for a machine token
+      description: |
+        The only unauthenticated endpoint. The owner issues the code on the
+        `/workbench/` page, naming the computer, and types it on that computer
+        with `agent-boot enroll`.
+
+        **Single-use and atomic.** A second claim of the same code is a `409`
+        and never a fresh token. Issuing another code is cheap: the owner is
+        at the computer.
+
+        **Rate limited per source address.** Eight base32 characters is 40
+        bits, and a code locks after five wrong guesses.
+
+        Claiming a code issued under the name of a retired computer brings
+        that computer back with a new token and its request history intact.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClaimRequest'
+      responses:
+        '200':
+          description: |
+            Claimed. `machine_token` is shown once and is not recoverable; the
+            server keeps only a hash of it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimResponse'
+        '400':
+          description: The body is not a claim, or the code is not well formed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: |
+            No such code, or it has expired or locked. Deliberately one answer:
+            telling them apart would tell a guesser which codes exist.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: The code has already been claimed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /machines/me:
+    get:
+      tags: [machine]
+      operationId: getMachine
+      summary: The heartbeat
+      description: |
+        Answering it is what marks the machine as seen. The server records
+        that at most about once a minute, so asking more often costs a read
+        and nothing else.
+
+        `pending_requests` is the number of requests waiting for this machine.
+        A client may poll `GET /machines/me/requests` directly instead; both
+        are cheap.
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: Current state.
+          headers:
+            ETag:
+              schema: { type: string }
+              description: |
+                Changes whenever any field in the body other than
+                `server_time` does, `api.serves` included.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MachineState'
+        '304':
+          description: Unchanged since the supplied ETag.
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+
+  /machines/me/inventory:
+    put:
+      tags: [machine]
+      operationId: putInventory
+      summary: Replace what this machine reports is on it
+      description: |
+        The whole inventory, every time; the previous one is discarded.
+        Send it when it changes, at least every fifteen minutes so that
+        "nothing changed" can be told from "gone quiet", and right after
+        every request is finished so a new session shows at once.
+
+        **Fields this server does not know are ignored**, not refused, so a
+        client can add fields ahead of the server. Fields it does know are
+        checked, and a bad one is a `400` naming it.
+
+        The body is capped at 256 KiB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Inventory'
+      responses:
+        '204':
+          description: Stored.
+        '400':
+          description: A field is missing or not valid. `field` names it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '413':
+          description: The body is larger than 256 KiB.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /machines/me/requests:
+    get:
+      tags: [requests]
+      operationId: listRequests
+      summary: Requests waiting for this machine
+      description: |
+        Queued, unclaimed and unexpired, oldest first. Usually empty, and an
+        unchanged answer is a `304`.
+
+        A request listed here can still expire, or be claimed by a second
+        copy of the client, before the claim arrives; the claim is what
+        decides.
+      parameters:
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The waiting requests, possibly none.
+          headers:
+            ETag:
+              schema: { type: string }
+              description: Changes whenever `requests` does.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestList'
+        '304':
+          description: Unchanged since the supplied ETag.
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+
+  /machines/me/requests/{id}/claim:
+    post:
+      tags: [requests]
+      operationId: claimRequest
+      summary: Take a request, once
+      description: |
+        Do nothing for a request until this answers `200`. A `409` means
+        another claim won or the request expired; drop it without a word.
+
+        Once claimed, a request is expected to finish within three minutes.
+        One that doesn't reads as failed to whoever asked ("the computer
+        stopped answering"), and a result sent after that is refused with a
+        `409`.
+      parameters:
+        - $ref: '#/components/parameters/RequestID'
+      responses:
+        '200':
+          description: |
+            Claimed. The body is the request, as listed, and -- here only --
+            with its `prompt` if it has one. This server clears the prompt in
+            the same unit that records the claim, so this response is the only
+            time it is ever sent, and a repeated claim (a `409`) never carries
+            it. Do not log it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Request'
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '404':
+          description: No such request for this machine.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: Already claimed, or expired.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /machines/me/requests/{id}/result:
+    post:
+      tags: [requests]
+      operationId: postResult
+      summary: Say how a claimed request ended
+      description: |
+        Once per request. `succeeded` carries the session; `failed` carries
+        one sentence a person can act on, which is shown on the phone as it
+        is, and optionally a `code` when the phone can do something about it.
+      parameters:
+        - $ref: '#/components/parameters/RequestID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Result'
+      responses:
+        '204':
+          description: Recorded.
+        '400':
+          description: The result is not well formed. `field` names what.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          $ref: '#/components/responses/Unauthorised'
+        '404':
+          description: No such request for this machine.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: |
+            Not claimed, already finished, or claimed so long ago that it has
+            been reported as failed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+components:
+  securitySchemes:
+    machineToken:
+      type: http
+      scheme: bearer
+      description: |
+        Issued by `POST /enrollments/claim` and bound to one machine. It
+        reads that machine's own state and requests and writes its own
+        inventory and results. Nothing else, and nothing on the backup API:
+        the two kinds of token are hashed differently and cannot be swapped.
+
+        Retiring the computer on the `/workbench/` page revokes it at once.
+        A `401` is terminal; stop, and say the machine must be enrolled again.
+
+  parameters:
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      schema: { type: string }
+      description: The `ETag` from the last `200`, to get a `304` if nothing changed.
+    RequestID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      description: The request's `id`, as listed.
+
+  responses:
+    Unauthorised:
+      description: |
+        The token was refused: unknown, malformed or retired. Terminal.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: Too many claims from this address. Wait a minute.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: string
+          description: |
+            One sentence for a person. It reaches agent-boot's log and its
+            `status` output, so it says what to do and contains nothing
+            sensitive.
+          examples: ['That enrolment code has already been used. Issue another on the Workbench page.']
+        field:
+          type: string
+          description: The offending request field, where there is one.
+          examples: ['folders[3].path']
+
+    Timestamp:
+      type: string
+      format: date-time
+      description: |
+        RFC 3339 with an offset. The server sends its own in UTC; a client may
+        send its local offset, and the server converts.
+      examples: ['2026-11-28T14:02:11-05:00']
+
+    ClaimRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: |
+            As shown on the page. Case, spaces and hyphens are ignored, and
+            Crockford's look-alikes are read as what they look like (`O` as
+            `0`, `I` and `L` as `1`).
+          examples: ['7KQM-2XRD']
+        agent_boot_version:
+          type: string
+          description: Shown on the page until the first inventory arrives.
+          examples: ['v0.4.1']
+
+    ClaimResponse:
+      type: object
+      required: [machine, machine_token]
+      properties:
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        machine_token:
+          type: string
+          description: Shown once. Store it readable only by agent-boot.
+          examples: ['wt_q7Hc0mVd3pZ2xK9eLr4sTn8bYw1aFg6uJ5iOyEtR0Ck']
+      examples:
+        - machine: { id: 01JDX4Q2V8T5M3N6P9R2S7W1Y4, name: desk }
+          machine_token: wt_q7Hc0mVd3pZ2xK9eLr4sTn8bYw1aFg6uJ5iOyEtR0Ck
+
+    MachineRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          description: Opaque and permanent; the name can be reused, this can't.
+          examples: ['01JDX4Q2V8T5M3N6P9R2S7W1Y4']
+        name:
+          type: string
+          description: What the owner called the computer, and what they say on the phone.
+          examples: ['desk']
+
+    MachineState:
+      type: object
+      required: [machine, pending_requests, server_time]
+      properties:
+        machine:
+          $ref: '#/components/schemas/MachineRef'
+        pending_requests:
+          type: integer
+          minimum: 0
+          description: Requests waiting to be claimed by this machine.
+          examples: [0]
+        inventory_received_at:
+          description: |
+            When the last inventory arrived, or `null` if none ever has, which
+            is the server asking for one.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        server_time:
+          allOf: [{ $ref: '#/components/schemas/Timestamp' }]
+          description: So the client can notice its own clock is wrong.
+        api:
+          $ref: '#/components/schemas/APIInfo'
+      examples:
+        - machine: { id: 01JDX4Q2V8T5M3N6P9R2S7W1Y4, name: desk }
+          pending_requests: 1
+          inventory_received_at: '2026-11-28T19:01:40Z'
+          server_time: '2026-11-28T19:02:03Z'
+          api:
+            serves:
+              - 'POST /enrollments/claim'
+              - 'GET /machines/me'
+              - 'PUT /machines/me/inventory'
+              - 'GET /machines/me/requests'
+              - 'POST /machines/me/requests/{id}/claim'
+              - 'POST /machines/me/requests/{id}/result'
+
+    APIInfo:
+      type: object
+      required: [serves]
+      properties:
+        serves:
+          type: array
+          description: |
+            Every route this deployment answers, as `METHOD /path` relative to
+            the base URL, generated from the server's own route table.
+          items: { type: string }
+          examples:
+            - ['GET /machines/me', 'PUT /machines/me/inventory']
+
+    Inventory:
+      type: object
+      required: [agent_boot_version, roots, drivers, folders, sessions]
+      description: |
+        Everything this machine says is on it, replacing what it said before.
+        Limits: 2,000 folders, 2,000 sessions, 16 flags per folder.
+      properties:
+        agent_boot_version:
+          type: string
+          examples: ['v0.4.1']
+        os:
+          type: string
+          examples: ['linux']
+        arch:
+          type: string
+          examples: ['amd64']
+        send_titles:
+          type: boolean
+          description: |
+            `false` when the machine has been told not to send session titles,
+            so the page can say why they are missing.
+        roots:
+          type: array
+          items: { type: string }
+          description: The directories searched for folders.
+          examples: [['/opt/projects']]
+        drivers:
+          type: array
+          items: { $ref: '#/components/schemas/Driver' }
+        companions:
+          type: array
+          items: { $ref: '#/components/schemas/Companion' }
+        folders:
+          type: array
+          items: { $ref: '#/components/schemas/Folder' }
+        sessions:
+          type: array
+          items: { $ref: '#/components/schemas/Session' }
+      examples:
+        - agent_boot_version: v0.4.1
+          os: linux
+          arch: amd64
+          send_titles: true
+          roots: ['/opt/projects']
+          drivers:
+            - name: claude-code
+              version: '2.3.0'
+              logged_in: true
+              permission_modes: [manual, acceptEdits, plan]
+              default_permission_mode: manual
+              opening_prompt: true
+              companions: [browser]
+          companions:
+            - { name: browser, available: true }
+          folders:
+            - path: /opt/projects/eumaeus
+              name: eumaeus
+              root: /opt/projects
+              git: true
+              branch: main
+              last_commit_at: '2026-11-28T13:58:00-05:00'
+              last_session_at: '2026-11-28T14:02:00-05:00'
+              last_activity_at: '2026-11-28T14:02:00-05:00'
+              running: 1
+              resumable: 4
+              trust: { claude-code: trusted }
+              flags: []
+          sessions:
+            - driver: claude-code
+              session_id: 8c1f2a9e-4b7d-4e2a-9f3c-6d5e1b0a7c42
+              folder: /opt/projects/eumaeus
+              title: eumaeus
+              branch: main
+              state: running
+              status: idle
+              remote_control: true
+              started_by_agent_boot: true
+              started_at: '2026-11-28T14:02:00-05:00'
+              last_activity_at: '2026-11-28T14:02:30-05:00'
+
+    Driver:
+      type: object
+      required: [name, logged_in, permission_modes]
+      properties:
+        name:
+          type: string
+          examples: ['claude-code']
+        version:
+          type: string
+          examples: ['2.3.0']
+        logged_in:
+          type: boolean
+        permission_modes:
+          type: array
+          items: { type: string }
+          description: The modes this machine allows. A request naming another is refused before it is queued.
+          examples: [['manual', 'acceptEdits', 'plan']]
+        default_permission_mode:
+          type: string
+          examples: ['manual']
+        companions:
+          type: array
+          items: { type: string }
+          description: Companions this driver can use.
+          examples: [['browser']]
+        opening_prompt:
+          type: boolean
+          description: |
+            This machine passes a request's `prompt` to the agent as the
+            session's first message. `false`, or absent, when it refuses
+            prompts or does not know about them; a prompt for such a machine is
+            refused before it is queued, so that an older client never starts
+            an empty session while dropping a prompt it was sent.
+
+    Companion:
+      type: object
+      required: [name, available]
+      properties:
+        name:
+          type: string
+          examples: ['browser']
+        available:
+          type: boolean
+        reason:
+          type: string
+          description: Why it is not available, as one sentence.
+          examples: ['Nobody is logged into the desktop on desk, so there is no browser.']
+
+    Folder:
+      type: object
+      required: [path, name, last_activity_at]
+      properties:
+        path:
+          type: string
+          description: Absolute. The identity a launch names.
+          examples: ['/opt/projects/sum-app']
+        name:
+          type: string
+          description: The path relative to its root; what a person says.
+          examples: ['sum-app']
+        root:
+          type: string
+          examples: ['/opt/projects']
+        git:
+          type: boolean
+        branch:
+          type: string
+          examples: ['main']
+        last_commit_at:
+          $ref: '#/components/schemas/Timestamp'
+        last_session_at:
+          $ref: '#/components/schemas/Timestamp'
+        last_activity_at:
+          allOf: [{ $ref: '#/components/schemas/Timestamp' }]
+          description: The later of the two above. Folders are listed newest first by it.
+        running:
+          type: integer
+          minimum: 0
+        resumable:
+          type: integer
+          minimum: 0
+        trust:
+          type: object
+          description: Per driver, whether the agent will start here without asking.
+          additionalProperties:
+            type: string
+            enum: [trusted, not_trusted, not_applicable]
+          examples: [{ claude-code: not_trusted }]
+        flags:
+          type: array
+          items: { $ref: '#/components/schemas/Flag' }
+
+    Flag:
+      type: object
+      required: [code, severity, message]
+      description: Something worth knowing before an agent starts in a folder. Never blocks anything by itself.
+      properties:
+        code:
+          type: string
+          examples: ['secrets_present']
+        source:
+          type: string
+          description: '`folder`, or the name of the driver whose check raised it.'
+          examples: ['folder']
+        severity:
+          type: string
+          enum: [info, warn]
+        message:
+          type: string
+          description: One sentence, shown to the owner as it is.
+          examples: ['.env and deploy/prod.pem are not ignored by git, so the agent can read them.']
+
+    Session:
+      type: object
+      required: [driver, session_id, folder, state]
+      properties:
+        driver:
+          type: string
+          examples: ['claude-code']
+        session_id:
+          type: string
+          examples: ['8c1f2a9e-4b7d-4e2a-9f3c-6d5e1b0a7c42']
+        folder:
+          type: string
+          description: The folder's `path`.
+          examples: ['/opt/projects/eumaeus']
+        title:
+          type: string
+          description: Absent when the machine does not send titles.
+          examples: ['Fix flaky poll test']
+        branch:
+          type: string
+        state:
+          type: string
+          enum: [running, resumable]
+        status:
+          type: string
+          enum: [idle, busy, waiting]
+          description: Running sessions only.
+        remote_control:
+          type: boolean
+        started_by_agent_boot:
+          type: boolean
+          description: Only these can be stopped from the phone or the page.
+        started_at:
+          $ref: '#/components/schemas/Timestamp'
+        last_activity_at:
+          $ref: '#/components/schemas/Timestamp'
+
+    RequestList:
+      type: object
+      required: [requests]
+      properties:
+        requests:
+          type: array
+          items: { $ref: '#/components/schemas/Request' }
+      examples:
+        - requests:
+            - id: 01JDX5B7K2M9Q4T8V3W6Y1Z5A0
+              kind: launch
+              driver: claude-code
+              folder: /opt/projects/eumaeus
+              name: eumaeus
+              trust_folder: false
+              created_at: '2026-11-28T19:02:01Z'
+              expires_at: '2026-11-28T19:07:01Z'
+
+    Request:
+      type: object
+      required: [id, kind, driver, trust_folder, created_at, expires_at]
+      properties:
+        id:
+          type: string
+          description: A ULID. Opaque.
+          examples: ['01JDX5B7K2M9Q4T8V3W6Y1Z5A0']
+        kind:
+          type: string
+          enum: [launch, resume, stop]
+        driver:
+          type: string
+          examples: ['claude-code']
+        folder:
+          type: string
+          description: Launch only. The folder's `path`.
+          examples: ['/opt/projects/eumaeus']
+        session_id:
+          type: string
+          description: Resume and stop only.
+        name:
+          type: string
+          description: The session name to use. Absent means the folder's name.
+        permission_mode:
+          type: string
+          description: Absent means the driver's default.
+        companions:
+          type: array
+          items: { type: string }
+          examples: [['browser']]
+        trust_folder:
+          type: boolean
+          description: |
+            `true` only when the owner said in words that they trust this
+            folder, having been shown its flags. Check it again yourself.
+        prompt:
+          type: string
+          maxLength: 8192
+          description: |
+            Launch and resume only, and optional: the session's first message,
+            in the owner's words. **Present only in the response to
+            `POST /machines/me/requests/{id}/claim`**, never in
+            `GET /machines/me/requests`. At most 8192 bytes; a longer one is
+            refused when it is asked for rather than cut short. Pass it to the
+            agent as it is, never log it, never store it.
+          examples: ['Fix the flaky poll test in workbenchbus and open a PR.']
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        expires_at:
+          allOf: [{ $ref: '#/components/schemas/Timestamp' }]
+          description: Five minutes after `created_at`. Never act on a request past it.
+      examples:
+        - id: 01JDX5B7K2M9Q4T8V3W6Y1Z5A0
+          kind: launch
+          driver: claude-code
+          folder: /opt/projects/eumaeus
+          trust_folder: false
+          prompt: Fix the flaky poll test in workbenchbus and open a PR.
+          created_at: '2026-11-28T19:02:01Z'
+          expires_at: '2026-11-28T19:07:01Z'
+
+    Result:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [succeeded, failed]
+        session:
+          $ref: '#/components/schemas/StartedSession'
+        error:
+          type: string
+          description: Required when `failed`. One sentence a person can act on.
+          examples: ["Claude Code isn't logged in on desk: run claude there once."]
+        code:
+          type: string
+          description: |
+            When the phone can act on the failure. The first is
+            `folder_not_trusted`, sent with the folder's `flags`.
+          examples: ['folder_not_trusted']
+        flags:
+          type: array
+          items: { $ref: '#/components/schemas/Flag' }
+      examples:
+        - status: succeeded
+          session:
+            session_id: 8c1f2a9e-4b7d-4e2a-9f3c-6d5e1b0a7c42
+            name: eumaeus
+            remote_control: true
+            url: 'https://claude.ai/code/session_01HqV7exampleexample'
+            started_at: '2026-11-28T14:02:10-05:00'
+            attach: agent-boot attach eumaeus
+        - status: failed
+          code: folder_not_trusted
+          error: "reconcile-2019 isn't trusted by Claude Code on desk yet."
+          flags:
+            - code: agent_config_runs_code
+              source: claude-code
+              severity: warn
+              message: .claude/settings.json runs a command whenever a session starts.
+
+    StartedSession:
+      type: object
+      required: [session_id]
+      properties:
+        session_id:
+          type: string
+        name:
+          type: string
+        remote_control:
+          type: boolean
+        url:
+          type: string
+          format: uri
+          description: Opens the session in the Claude app. Must be `https`.
+        started_at:
+          $ref: '#/components/schemas/Timestamp'
+        attach:
+          type: string
+          description: The command that shows the session at the desk.

@@ -162,9 +162,11 @@ waits until the request has been handled and its result reported.
 Sessions keep running throughout, because they aren't in the unit's cgroup.
 
 **Probation and rollback** (sion-backup#22): the new version is on probation
-until it has loaded its config and completed one successful heartbeat with
-eumaeus. If eumaeus is unreachable, a passing `/healthz` and inventory scan
-are enough, so an eumaeus outage doesn't roll back every machine. The check
+until it has loaded its config, answered its own `/healthz`, finished an
+inventory scan and, when eumaeus is on and the machine enrolled, made its
+first heartbeat (bounded at 15 seconds). Whatever eumaeus answers, even
+nothing, the version passes, so an eumaeus outage doesn't roll back every
+machine; what the heartbeat proves is that the new client code ran. The check
 runs **before anything else is wired up**, so a version that crashes during
 wiring still gets rolled back. After three failed starts, the program checks
 that `.old` still runs, swaps back, adds the version to `.refused`, and
@@ -215,5 +217,6 @@ previous published release against the candidate, signed with the real key.
   Raspberry Pi or ARM laptop?
 - Should `agent-boot install` also do the enrollment, by taking the code as
   an argument?
-- Probation passes on the first eumaeus heartbeat or on local health when
-  eumaeus is down. Is that the right definition of "the new version works"?
+- Probation passes once the first eumaeus heartbeat has been made, whatever
+  eumaeus answered. Is that the right definition of "the new version works",
+  or should a release that gets errors from a healthy eumaeus be rolled back?

@@ -14,7 +14,7 @@ how it reaches a machine and stays healthy there.
 | [03 Inventory](03-inventory.md) | Which folders and sessions are reported, where each fact comes from, what never leaves the machine | drafting |
 | [04 Drivers](04-drivers.md) | The driver interface, the shared terminal layer, the Claude Code driver, and companions such as a browser | drafting |
 | **Eumaeus** | | |
-| [05 The eumaeus API](05-eumaeus-api.md) | The machine-facing contract eumaeus accepted (Workbench): enrollment, heartbeat, inventory, requests | agreed with eumaeus |
+| [05 The eumaeus API](05-eumaeus-api.md) | The machine-facing contract eumaeus accepted (Workbench): enrollment, heartbeat, inventory, requests; the contract itself is vendored beside it | built, off by default |
 | [06 MCP tools](06-mcp-tools.md) | The `workbench_*` tools on eumaeus, and how eumaeus decided they behave | agreed with eumaeus |
 | [07 Security](07-security.md) | Who can make this machine do what, and how it is limited locally | drafting |
 | **Delivery** | | |

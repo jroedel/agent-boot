@@ -2,8 +2,7 @@ package main
 
 // The inventory: `agent-boot inventory` prints what would be reported, and
 // the daemon scans at start and every few minutes (docs/03-inventory.md).
-// Nothing is sent anywhere yet; the eumaeus client arrives in a later
-// milestone.
+// When eumaeus is on, the daemon also sends it (eumaeus.go).
 
 import (
 	"context"
@@ -17,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jroedel/agent-boot/business/domain/companion"
@@ -38,8 +38,9 @@ const scanEvery = 5 * time.Minute
 // a folder the inventory lists, and the inventory marks the sessions the
 // runner started.
 type wiring struct {
-	scan   inventorybus.Config
-	runner *runner.Runner
+	machine string
+	scan    inventorybus.Config
+	runner  *runner.Runner
 }
 
 // configFlag is the --config the command was given, "" for the installed
@@ -56,7 +57,7 @@ func wire(cfg config, dirs paths.Dirs, configFlag string, log *slog.Logger) wiri
 		name, _ = os.Hostname()
 	}
 
-	var w wiring
+	w := wiring{machine: name}
 
 	started := func(id string) bool { return w.runner != nil && w.runner.StartedSession(id) }
 
@@ -72,6 +73,7 @@ func wire(cfg config, dirs paths.Dirs, configFlag string, log *slog.Logger) wiri
 			ResumableMaxAge:    age,
 			SendTitles:         cfg.sendTitles(),
 			PermissionModes:    cfg.allowedModes(),
+			DefaultMode:        cfg.defaultMode(),
 			OpeningPrompt:      cfg.allowOpeningPrompt(),
 			StartedByAgentBoot: started,
 		})
@@ -105,13 +107,14 @@ func wire(cfg config, dirs paths.Dirs, configFlag string, log *slog.Logger) wiri
 	}
 
 	w.scan = inventorybus.Config{
-		Machine:  inventorybus.Machine{Name: name, OS: runtime.GOOS, Arch: runtime.GOARCH, AgentBootVersion: version},
-		Roots:    cfg.Roots,
-		MaxDepth: cfg.MaxDepth,
-		Exclude:  cfg.Exclude,
-		Include:  cfg.Include,
-		Home:     home,
-		Drivers:  drivers,
+		Machine:    inventorybus.Machine{Name: name, OS: runtime.GOOS, Arch: runtime.GOARCH, AgentBootVersion: version},
+		SendTitles: cfg.sendTitles(),
+		Roots:      cfg.Roots,
+		MaxDepth:   cfg.MaxDepth,
+		Exclude:    cfg.Exclude,
+		Include:    cfg.Include,
+		Home:       home,
+		Drivers:    drivers,
 	}
 
 	for _, c := range companions {
@@ -199,15 +202,43 @@ func inventoryCommand(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// scanner runs the daemon's scans and remembers the last one.
+// scanner runs the daemon's scans and remembers the last one. The daemon's
+// loop and the eumaeus conversation both use it, so it takes a lock.
 type scanner struct {
 	cfg  inventorybus.Config
 	log  *slog.Logger
+	mu   sync.Mutex
 	last inventorybus.Snapshot
+}
+
+// report is the inventory as eumaeus takes it, and its hash: the last scan,
+// or a new one when fresh is asked for or there has been none.
+func (s *scanner) report(ctx context.Context, fresh bool) ([]byte, string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if fresh || s.last.Hash == "" {
+		s.scanLocked(ctx)
+	}
+
+	if s.last.Hash == "" {
+		return nil, "", errors.New("there is no inventory yet")
+	}
+
+	b, err := json.Marshal(s.last)
+
+	return b, s.last.Hash, err
 }
 
 // scan scans once and logs a line when the snapshot changed.
 func (s *scanner) scan(ctx context.Context) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.scanLocked(ctx)
+}
+
+func (s *scanner) scanLocked(ctx context.Context) {
 	snap, err := inventorybus.Scan(ctx, s.cfg, time.Now())
 	if err != nil {
 		s.log.Warn("scanning the inventory failed", "err", err)

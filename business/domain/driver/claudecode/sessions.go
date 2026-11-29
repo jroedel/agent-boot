@@ -23,7 +23,7 @@ type liveSession struct {
 	Cwd             string `json:"cwd"`
 	StartedAt       int64  `json:"startedAt"` // Unix ms
 	UpdatedAt       int64  `json:"updatedAt"` // Unix ms
-	Status          string `json:"status"`    // idle, busy, waiting
+	Status          string `json:"status"`    // idle, busy, waiting, shell (see status)
 	BridgeSessionID string `json:"bridgeSessionId"`
 	ProcStart       string `json:"procStart"` // field 22 of /proc/<pid>/stat
 }
@@ -135,7 +135,7 @@ func (d *Driver) running() map[string]driver.Session {
 			ID:                 ls.SessionID,
 			Folder:             ls.Cwd,
 			State:              driver.Running,
-			Status:             ls.Status,
+			Status:             status(ls.Status),
 			RemoteControl:      ls.BridgeSessionID != "",
 			StartedByAgentBoot: d.startedByAgentBoot(ls.SessionID),
 			StartedAt:          fromMillis(ls.StartedAt),
@@ -144,6 +144,23 @@ func (d *Driver) running() map[string]driver.Session {
 	}
 
 	return out
+}
+
+// status is a running session's status as the inventory reports it: idle,
+// busy or waiting, the three eumaeus's contract allows. Claude Code 2.1.332
+// also writes "shell" while a session runs a command, which to a person on
+// a phone is busy. Anything else, from a later Claude Code, is left out
+// rather than sent, because eumaeus refuses the whole inventory over one
+// status it doesn't know.
+func status(s string) string {
+	switch s {
+	case "idle", "busy", "waiting":
+		return s
+	case "shell":
+		return "busy"
+	default:
+		return ""
+	}
 }
 
 // alive reports whether pid is running and started when the session file

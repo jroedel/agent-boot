@@ -3,10 +3,9 @@ package main
 // `agent-boot daemon`, as systemd runs it (docs/02-architecture.md, "The
 // daemon loop"; docs/08, "The unit").
 //
-// In this first milestone the loop is only what push to deploy needs: decide
-// about the last update, read the config, answer /healthz on loopback, and
-// check for a newer release hourly. The inventory, the drivers and eumaeus
-// join it in later milestones (docs/01, "Order of work").
+// Decide about the last update, read the config, answer /healthz on
+// loopback, scan the inventory every few minutes, check for a newer release
+// hourly, and, when eumaeus is on, talk to it (eumaeus.go).
 
 import (
 	"context"
@@ -122,20 +121,26 @@ func daemon(ctx context.Context, configPath string, firstCheck time.Duration, st
 	go func() { errs <- web.Serve(serveCtx, log, shutdownGrace, ln, mux) }()
 
 	// Probation passes once this version has read its config, answered its
-	// own /healthz, and finished a first inventory scan (docs/08). A later
-	// milestone adds the first eumaeus heartbeat.
+	// own /healthz, finished a first inventory scan and, when eumaeus is on,
+	// made its first heartbeat (docs/08).
 	if err := selfCheck(ctx, addr); err != nil {
 		return fmt.Errorf("answering /healthz: %w", err)
 	}
 
 	keepAutostart(cfg, configPath, log)
 
-	inv := &scanner{cfg: wire(cfg, dirs, configPath, log).scan, log: log}
+	w := wire(cfg, dirs, configPath, log)
+	inv := &scanner{cfg: w.scan, log: log}
 	inv.scan(ctx)
+
+	talk := &talker{cfg: cfg, dirs: dirs, w: w, inv: inv, log: log}
+	first := talk.first(ctx)
 
 	if u != nil {
 		u.Passed()
 	}
+
+	go talk.run(ctx, first)
 
 	log.Info("ready", "healthz", "http://"+addr+"/healthz")
 
@@ -159,6 +164,13 @@ func daemon(ctx context.Context, configPath string, firstCheck time.Duration, st
 		case <-updates.C:
 			installed, err := checkForUpdate(ctx, log, u)
 			if installed {
+				// A request in progress finishes and reports first: the
+				// sessions survive the restart, but its result wouldn't.
+				// Holding the lock is enough; the lock is taken before a
+				// claim, so nothing is half done, and the talker, possibly
+				// waiting on it to claim the next one, ends with the process.
+				talk.hold()
+
 				stopServing()
 				<-errs
 

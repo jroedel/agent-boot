@@ -13,10 +13,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jroedel/agent-boot/business/domain/companion"
 	"github.com/jroedel/agent-boot/business/domain/driver"
@@ -27,31 +29,53 @@ import (
 // above (docs/05, "What eumaeus decided"). A snapshot is trimmed to fit.
 const MaxBytes = 256 << 10
 
+// The contract's other limits (docs/openapi-workbench.yaml, Inventory): an
+// inventory over them is refused whole, so a snapshot is trimmed to them
+// as it is to MaxBytes.
+const (
+	MaxFolders  = 2000
+	MaxSessions = 2000
+	MaxFlags    = 16 // per folder
+
+	// maxText and maxWord are the longest free text (a title, a branch, a
+	// flag's message) and the longest word (a version) eumaeus accepts, in
+	// bytes.
+	maxText = 512
+	maxWord = 128
+)
+
 // Config is what a scan needs.
 type Config struct {
-	Machine  Machine
-	Roots    []string // absolute, or starting ~/
-	MaxDepth int
-	Exclude  []string // globs, matched against a folder's name and its path
-	Include  []string // folders that are always listed
-	Home     string   // what ~/ means
-	Drivers  []driver.Driver
+	Machine    Machine
+	SendTitles bool     // reported, so the phone can say why titles are missing
+	Roots      []string // absolute, or starting ~/
+	MaxDepth   int
+	Exclude    []string // globs, matched against a folder's name and its path
+	Include    []string // folders that are always listed
+	Home       string   // what ~/ means
+	Drivers    []driver.Driver
 
 	// Companions are the companions this machine enabled.
 	Companions []companion.Companion
 }
 
-// Machine is the facts about this machine itself.
+// Machine is the facts about this machine itself. They sit at the top level
+// of the snapshot, where eumaeus's contract has them; the name is extra, and
+// eumaeus ignores it, because the token already says which machine this is.
 type Machine struct {
-	Name             string `json:"name"`
+	Name             string `json:"machine_name"`
 	OS               string `json:"os"`
 	Arch             string `json:"arch"`
 	AgentBootVersion string `json:"agent_boot_version"`
 }
 
-// Snapshot is one inventory.
+// Snapshot is one inventory. Its JSON is the body of eumaeus's PUT
+// /machines/me/inventory (docs/openapi-workbench.yaml, Inventory), plus a few
+// fields of agent-boot's own (omitted, generated_at, hash) that eumaeus
+// ignores, as its contract promises for any field it doesn't know.
 type Snapshot struct {
-	Machine     Machine          `json:"machine"`
+	Machine
+	SendTitles  bool             `json:"send_titles"`
 	Roots       []string         `json:"roots"`
 	Drivers     []DriverInfo     `json:"drivers"`
 	Companions  []CompanionInfo  `json:"companions,omitzero"`
@@ -70,10 +94,11 @@ type CompanionInfo struct {
 	companion.Availability
 }
 
-// DriverInfo is a driver's name and what it can do.
+// DriverInfo is a driver's name and what it can do, side by side in one
+// object, as eumaeus's contract has them.
 type DriverInfo struct {
-	Name         string              `json:"name"`
-	Capabilities driver.Capabilities `json:"capabilities"`
+	Name string `json:"name"`
+	driver.Capabilities
 }
 
 // Omitted says what was left out to fit under MaxBytes.
@@ -92,7 +117,7 @@ type Folder struct {
 	Branch         string                  `json:"branch,omitempty"`
 	LastCommitAt   time.Time               `json:"last_commit_at,omitzero"`
 	LastSessionAt  time.Time               `json:"last_session_at,omitzero"`
-	LastActivityAt time.Time               `json:"last_activity_at,omitzero"`
+	LastActivityAt time.Time               `json:"last_activity_at"`
 	Running        int                     `json:"running"`
 	Resumable      int                     `json:"resumable"`
 	Trust          map[string]driver.Trust `json:"trust"`
@@ -101,12 +126,27 @@ type Folder struct {
 
 // Scan builds a snapshot.
 func Scan(ctx context.Context, cfg Config, now time.Time) (Snapshot, error) {
-	snap := Snapshot{Machine: cfg.Machine, Roots: cfg.Roots, GeneratedAt: now}
+	// Every list starts empty rather than nil, so that "none" is sent as
+	// [] and never as null: eumaeus's contract requires the arrays, and
+	// refuses an inventory without them.
+	snap := Snapshot{
+		Machine:     cfg.Machine,
+		SendTitles:  cfg.SendTitles,
+		Roots:       append([]string{}, cfg.Roots...),
+		Drivers:     []DriverInfo{},
+		Folders:     []Folder{},
+		GeneratedAt: now,
+	}
 
-	var sessions []driver.Session
+	sessions := []driver.Session{}
 
 	for _, d := range cfg.Drivers {
-		snap.Drivers = append(snap.Drivers, DriverInfo{Name: d.Name(), Capabilities: d.Check(ctx)})
+		caps := d.Check(ctx)
+		if caps.PermissionModes == nil {
+			caps.PermissionModes = []string{} // required by the contract, even when empty
+		}
+
+		snap.Drivers = append(snap.Drivers, DriverInfo{Name: d.Name(), Capabilities: caps})
 
 		s, err := d.Sessions(ctx)
 		if err != nil {
@@ -142,6 +182,18 @@ func Scan(ctx context.Context, cfg Config, now time.Time) (Snapshot, error) {
 	}
 
 	countSessions(snap.Folders, sessions)
+
+	// Eumaeus needs a time for every folder, to list them newest first. One
+	// with no commit and no session (a fresh clone of an empty repository,
+	// or an include that isn't a repository) gets the time its directory
+	// last changed, which is the nearest thing to "last touched".
+	for i := range snap.Folders {
+		if f := &snap.Folders[i]; f.LastActivityAt.IsZero() {
+			if info, err := os.Stat(f.Path); err == nil {
+				f.LastActivityAt = info.ModTime()
+			}
+		}
+	}
 
 	snap.Sessions = sessions
 	sortSnapshot(&snap)
@@ -207,6 +259,40 @@ func sortSnapshot(s *Snapshot) {
 // rather than encoding the whole snapshot again after every drop. A
 // kilobyte is kept in hand for the "omitted" note and the commas.
 func fit(s *Snapshot) {
+	clipText(s)
+
+	for i := range s.Folders {
+		if f := &s.Folders[i]; len(f.Flags) > MaxFlags {
+			// Warnings first, so that what is cut is the least of it.
+			rank := func(x driver.Flag) int {
+				if x.Severity == driver.Warn {
+					return 0
+				}
+
+				return 1
+			}
+
+			slices.SortStableFunc(f.Flags, func(a, b driver.Flag) int { return cmp.Compare(rank(a), rank(b)) })
+			f.Flags = f.Flags[:MaxFlags]
+		}
+	}
+
+	for len(s.Sessions) > MaxSessions {
+		if _, ok := dropOldest(&s.Sessions, func(x driver.Session) bool { return x.State == driver.Resumable }); !ok {
+			break
+		}
+
+		omit(s).Sessions++
+	}
+
+	for len(s.Folders) > MaxFolders {
+		if _, ok := dropOldest(&s.Folders, func(f Folder) bool { return f.Running == 0 && f.Resumable == 0 }); !ok {
+			break
+		}
+
+		omit(s).Folders++
+	}
+
 	const margin = 1 << 10
 
 	total := size(*s)
@@ -228,6 +314,49 @@ func fit(s *Snapshot) {
 
 		return
 	}
+}
+
+// clipText shortens free text to what eumaeus accepts. One title over the
+// limit would otherwise have the whole inventory refused.
+func clipText(s *Snapshot) {
+	for i := range s.Drivers {
+		s.Drivers[i].Version = clip(s.Drivers[i].Version, maxWord)
+	}
+
+	for i := range s.Companions {
+		s.Companions[i].Reason = clip(s.Companions[i].Reason, maxText)
+	}
+
+	for i := range s.Folders {
+		f := &s.Folders[i]
+		f.Name, f.Branch = clip(f.Name, maxText), clip(f.Branch, maxText)
+
+		for j := range f.Flags {
+			f.Flags[j].Message = clip(f.Flags[j].Message, maxText)
+		}
+	}
+
+	for i := range s.Sessions {
+		x := &s.Sessions[i]
+		x.Title, x.Branch = clip(x.Title, maxText), clip(x.Branch, maxText)
+	}
+}
+
+// clip shortens s to at most n bytes, on a character boundary, marking the
+// cut with an ellipsis.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+
+	const more = "…"
+
+	s = s[:n-len(more)]
+	for !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+
+	return s + more
 }
 
 func omit(s *Snapshot) *Omitted {

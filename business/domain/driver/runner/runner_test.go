@@ -513,12 +513,12 @@ type fakeCompanion struct {
 func (c *fakeCompanion) Name() string { return "browser" }
 
 func (c *fakeCompanion) Check(context.Context) companion.Availability {
-	return companion.Availability{Available: c.problem == "", Problem: c.problem}
+	return companion.Availability{Available: c.problem == "", Reason: c.problem}
 }
 
 func (c *fakeCompanion) Ensure(context.Context) error {
 	if c.problem != "" {
-		return companion.Unavailable{Problem: c.problem}
+		return companion.Unavailable{Reason: c.problem}
 	}
 
 	c.ensured++

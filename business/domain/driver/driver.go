@@ -124,7 +124,9 @@ func Refusef(format string, args ...any) Refused {
 type Capabilities struct {
 	Installed       bool     `json:"installed"`
 	Version         string   `json:"version,omitempty"`
-	PermissionModes []string `json:"permission_modes,omitzero"`
+	LoggedIn        bool     `json:"logged_in"` // a session would start without asking anyone to log in
+	PermissionModes []string `json:"permission_modes"`
+	DefaultMode     string   `json:"default_permission_mode,omitempty"`
 	CanResume       bool     `json:"can_resume"`
 	Companions      []string `json:"companions,omitzero"` // the companions it can use
 	OpeningPrompt   bool     `json:"opening_prompt"`      // a request from the phone may carry a prompt

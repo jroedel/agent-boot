@@ -273,3 +273,11 @@ func TestProcStartIsCountedAfterTheCommandName(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestOnlyTheContractsStatusesAreReported(t *testing.T) {
+	for in, want := range map[string]string{"idle": "idle", "busy": "busy", "waiting": "waiting", "shell": "busy", "compacting": "", "": ""} {
+		if got := status(in); got != want {
+			t.Errorf("status(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

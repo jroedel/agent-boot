@@ -26,16 +26,16 @@ type Companion interface {
 	Ensure(ctx context.Context) error
 }
 
-// Unavailable is a companion that can't be had now; Problem is the sentence
+// Unavailable is a companion that can't be had now; Reason is the sentence
 // that says why, which the runner hands on as a refusal.
 type Unavailable struct {
-	Problem string
+	Reason string
 }
 
-func (u Unavailable) Error() string { return u.Problem }
+func (u Unavailable) Error() string { return u.Reason }
 
 // Availability is whether a companion can be used now, and why not.
 type Availability struct {
 	Available bool   `json:"available"`
-	Problem   string `json:"problem,omitempty"` // one sentence, when it isn't
+	Reason    string `json:"reason,omitempty"` // one sentence, when it isn't
 }

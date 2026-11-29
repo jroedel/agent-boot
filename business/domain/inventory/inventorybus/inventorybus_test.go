@@ -2,6 +2,7 @@ package inventorybus
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jroedel/agent-boot/business/domain/driver"
 )
@@ -157,6 +159,13 @@ func TestFoldersAreMostRecentlyActiveFirst(t *testing.T) {
 		{ID: "y", Folder: filepath.Join(root, "old"), State: driver.Resumable, LastActivityAt: now.Add(-48 * time.Hour)},
 	}}
 
+	// quiet has no commit and no session, so its directory's own time
+	// stands in, which eumaeus needs for every folder.
+	quietAt := now.Add(-72 * time.Hour)
+	if err := os.Chtimes(filepath.Join(root, "quiet"), quietAt, quietAt); err != nil {
+		t.Fatal(err)
+	}
+
 	s := scan(t, Config{Roots: []string{root}, MaxDepth: 2, Drivers: []driver.Driver{d}})
 
 	var order []string
@@ -170,6 +179,10 @@ func TestFoldersAreMostRecentlyActiveFirst(t *testing.T) {
 
 	if !s.Folders[0].LastActivityAt.Equal(now.Add(-time.Hour)) {
 		t.Errorf("last activity = %v", s.Folders[0].LastActivityAt)
+	}
+
+	if !s.Folders[2].LastActivityAt.Equal(quietAt) {
+		t.Errorf("quiet's last activity = %v", s.Folders[2].LastActivityAt)
 	}
 }
 
@@ -264,5 +277,70 @@ func TestAnOversizedSnapshotDropsOldResumableSessionsFirst(t *testing.T) {
 
 	if !ids["r000"] || ids["r399"] {
 		t.Error("the newest resumable session should stay and the oldest go")
+	}
+}
+
+// TestNothingIsSentAsNull: eumaeus's contract requires the lists, and an
+// empty one has to arrive as [], or the whole inventory is refused.
+func TestNothingIsSentAsNull(t *testing.T) {
+	s := scan(t, Config{Roots: []string{t.TempDir()}})
+
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{`"sessions":[]`, `"folders":[]`, `"permission_modes":[]`, `"agent_boot_version":`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("no %s in %s", want, b)
+		}
+	}
+}
+
+func TestTheContractsCountsAreKept(t *testing.T) {
+	root := tree(t, "app/.git")
+
+	var sessions []driver.Session
+	for i := range MaxSessions + 5 {
+		sessions = append(sessions, driver.Session{ID: fmt.Sprintf("s%d", i), Folder: filepath.Join(root, "app"), State: driver.Resumable, LastActivityAt: now.Add(-time.Duration(i) * time.Minute)})
+	}
+
+	s := scan(t, Config{Roots: []string{root}, MaxDepth: 2, Drivers: []driver.Driver{fakeDriver{sessions: sessions}}})
+
+	if len(s.Sessions) > MaxSessions || s.Omitted == nil || s.Omitted.Sessions < 5 {
+		t.Errorf("%d sessions, omitted %+v", len(s.Sessions), s.Omitted)
+	}
+
+	if s.Sessions[0].ID != "s0" {
+		t.Errorf("the newest session was dropped: %s", s.Sessions[0].ID)
+	}
+
+	f := Folder{}
+	for i := range MaxFlags + 3 {
+		f.Flags = append(f.Flags, driver.Flag{Code: fmt.Sprint(i), Severity: driver.Info})
+	}
+
+	f.Flags = append(f.Flags, driver.Flag{Code: "last", Severity: driver.Warn})
+	snap := Snapshot{Folders: []Folder{f}}
+	fit(&snap)
+
+	if got := snap.Folders[0].Flags; len(got) != MaxFlags || got[0].Code != "last" {
+		t.Errorf("flags = %v", got)
+	}
+}
+
+func TestLongTextIsCutToWhatEumaeusTakes(t *testing.T) {
+	snap := Snapshot{
+		Sessions: []driver.Session{{ID: "s", Title: strings.Repeat("é", 400)}},
+		Folders:  []Folder{{Flags: []driver.Flag{{Message: strings.Repeat("x", 600)}}}},
+	}
+	fit(&snap)
+
+	if title := snap.Sessions[0].Title; len(title) > maxText || !utf8.ValidString(title) || !strings.HasSuffix(title, "…") {
+		t.Errorf("title is %d bytes", len(title))
+	}
+
+	if msg := snap.Folders[0].Flags[0].Message; len(msg) > maxText {
+		t.Errorf("message is %d bytes", len(msg))
 	}
 }

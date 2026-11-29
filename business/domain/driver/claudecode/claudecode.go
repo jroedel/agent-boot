@@ -13,6 +13,7 @@ package claudecode
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,8 +43,10 @@ type Config struct {
 	// (docs/03, "What never leaves the machine").
 	SendTitles bool
 
-	// PermissionModes are the modes this machine allows (docs/04).
+	// PermissionModes are the modes this machine allows (docs/04), and
+	// DefaultMode the one a request that names none gets.
 	PermissionModes []string
+	DefaultMode     string
 
 	// OpeningPrompt reports that a request from the phone may carry an
 	// opening prompt (allow_opening_prompt), so that eumaeus can refuse one
@@ -65,6 +68,16 @@ type Driver struct {
 	mu      sync.Mutex
 	trust   trustCache
 	version versionCache
+	auth    authCache
+}
+
+// authCache keeps whether Claude Code is logged in for a minute. Unlike the
+// version, it changes when a person runs `claude` and logs in, and the phone
+// should see that at the next inventory, not an hour later.
+type authCache struct {
+	at       time.Time
+	loggedIn bool
+	known    bool
 }
 
 // New makes the driver.
@@ -101,6 +114,7 @@ type versionCache struct {
 func (d *Driver) Check(ctx context.Context) driver.Capabilities {
 	caps := driver.Capabilities{
 		PermissionModes: d.cfg.PermissionModes,
+		DefaultMode:     d.cfg.DefaultMode,
 		CanResume:       true,
 		Companions:      d.Companions(),
 		OpeningPrompt:   d.cfg.OpeningPrompt,
@@ -136,7 +150,37 @@ func (d *Driver) Check(ctx context.Context) driver.Capabilities {
 
 	caps.Version = d.version.version
 
+	if !d.auth.known || d.cfg.Now().Sub(d.auth.at) > time.Minute {
+		d.auth = authCache{at: d.cfg.Now(), loggedIn: loggedIn(ctx, path), known: true}
+	}
+
+	caps.LoggedIn = d.auth.loggedIn
+	if !caps.LoggedIn {
+		caps.Problem = "Claude Code isn't logged in: run claude there once and log in."
+	}
+
 	return caps
+}
+
+// loggedIn asks `claude auth status --json`, Claude Code's own answer, and
+// reads only its loggedIn field. The same output carries the account's email
+// address and organisation, which are never kept, logged or reported. Its
+// exit status isn't relied on: the JSON is what the command documents.
+func loggedIn(ctx context.Context, path string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+
+	out, _ := exec.CommandContext(ctx, path, "auth", "status", "--json").Output()
+
+	var status struct {
+		LoggedIn bool `json:"loggedIn"`
+	}
+
+	if err := json.Unmarshal(out, &status); err != nil {
+		return false
+	}
+
+	return status.LoggedIn
 }
 
 func (d *Driver) claudeDir() string { return filepath.Join(d.cfg.Home, ".claude") }

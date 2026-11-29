@@ -113,6 +113,14 @@ lint: vet fmt-check ## vet + gofmt check
 vuln-check: ## Check dependencies against the Go vulnerability database, under go.mod's Go release (needs network)
 	GOTOOLCHAIN=$(GO_MOD_RELEASE) $(GO) tool govulncheck ./...
 
+# EUMAEUS is the eumaeus checkout, beside this one on the development machine.
+EUMAEUS ?= ../eumaeus
+
+.PHONY: api-diff
+api-diff: ## Compare the vendored eumaeus contract with $(EUMAEUS)'s (docs/05); a difference is taken by pull request
+	@test -f $(EUMAEUS)/docs/openapi-workbench.yaml || { echo "no $(EUMAEUS)/docs/openapi-workbench.yaml; set EUMAEUS=" >&2; exit 1; }
+	@diff -u docs/openapi-workbench.yaml $(EUMAEUS)/docs/openapi-workbench.yaml && echo "the vendored contract matches $(EUMAEUS)"
+
 .PHONY: actionlint
 actionlint: ## Check the GitHub workflows
 	$(GO) tool actionlint

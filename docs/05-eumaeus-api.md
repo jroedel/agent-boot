@@ -8,6 +8,14 @@ agent-boot's view of it. It was proposed in
 When this document and eumaeus disagree, eumaeus is right and this document
 is corrected.
 
+**The contract itself is eumaeus's `docs/openapi-workbench.yaml`, vendored
+here unchanged as [`openapi-workbench.yaml`](openapi-workbench.yaml)**
+(eumaeus commit `705699a`, 2026-11-29, which includes the opening prompt).
+It is the reference; the tables below are a reading of it. A test fails
+when the client calls, or the fake eumaeus in `eumaeustest` serves, a route
+the vendored file doesn't list. `make api-diff` compares the vendored copy
+with `../eumaeus`, so a change there is noticed and taken by pull request.
+
 ## What eumaeus decided (eumaeus#335, 2026-11-29)
 
 - **Names.** The function is *Workbench*: vault `workbench`, REST
@@ -40,9 +48,8 @@ is corrected.
   be a credential label or "Workbench page". To agent-boot, a request is a
   request.
 - **There is no long-poll.**
-- **The contract** will be `docs/openapi-workbench.yaml` in eumaeus, checked
-  there by `make api-check` and a route-diff test. It lands before any code.
-  agent-boot vendors it then, and the client's tests run against it.
+- **The contract** is `docs/openapi-workbench.yaml` in eumaeus, checked
+  there by `make api-check` and a route-diff test, and vendored here.
 
 Eumaeus's order of work: the decision doc and the contract; the vault, the
 store and the machine API; the pages (enroll, list, retire); the MCP tools;
@@ -76,9 +83,9 @@ about how eumaeus authenticates machines or is polled by them:
 
 ## The routes
 
-All routes are under `/api/workbench/v1`. This table is our reading of what
-eumaeus accepted. The vendored `openapi-workbench.yaml` will replace it as
-the reference once it lands.
+All routes are under `/api/workbench/v1`. This table is a reading of the
+vendored [`openapi-workbench.yaml`](openapi-workbench.yaml), which is the
+reference.
 
 | Route | Auth | What it does |
 |---|---|---|
@@ -107,12 +114,18 @@ the reference once it lands.
 }
 ```
 
-**Proposed, not yet in the contract:** an optional `"prompt"` on a launch
-or resume, the session's first (or next) message, up to 8 KiB, sent only to
-a machine whose driver reports `"opening_prompt": true`
-([eumaeus#343](https://github.com/jroedel/eumaeus/issues/343); [07](07-security.md),
-"An opening prompt"). Until eumaeus accepts it, agent-boot neither sends
-nor expects it.
+**An opening prompt** ([eumaeus#343](https://github.com/jroedel/eumaeus/issues/343),
+built in eumaeus#344): a launch or resume may carry `"prompt"`, the
+session's first (or next) message, up to 8192 bytes. Eumaeus:
+- sends it **only in the answer to the claim**, never in the request list,
+  and clears it in the same unit that records the claim, so it is sent once;
+- refuses it on a stop, over 8192 bytes (never cut short), and for a machine
+  whose driver doesn't report `"opening_prompt": true`, before queueing.
+
+agent-boot hands it to the runner as a request from the phone, so
+`allow_opening_prompt` and the checks in [07](07-security.md) ("An opening
+prompt") apply. It is never logged: the log says `opening_prompt=true`, and
+a request prints and logs itself without its prompt even by mistake.
 
 ### A result
 
@@ -175,19 +188,48 @@ long-poll.
 
 | Response | Client does |
 |---|---|
-| 401 | Stops polling. Logs and reports "this computer was retired on eumaeus; enroll it again with a new code". The unit stays up so `status` can say why. |
-| 413 on inventory | Logs it as a bug (the inventory outgrew 256 KiB) and keeps polling for requests. The cap in [03](03-inventory.md) should keep this from happening. |
-| 403, 404 on a route `api.serves` lists | Logs as a contract mismatch; retries at its normal pace |
-| 409 on claim | Another claim won or the request expired; drops it silently |
-| 429, 5xx, network | Exponential backoff with jitter, capped at 5 minutes. Resumes the normal pace on the first success. |
+| 401 | Stops polling and logs "eumaeus refused this machine's token… enroll it again with a new code". The unit stays up. It looks for a new token every minute, so `agent-boot enroll` brings it back without a restart; the refused token is never tried again. |
+| 400 or 413 on inventory | Logs it as a bug, naming eumaeus's `field`, and keeps polling for requests. The same inventory isn't sent again until it changes or 15 minutes pass. The limits in [03](03-inventory.md) should keep this from happening. |
+| 409 or 404 on claim | Another claim won, the request expired, or it isn't this machine's; drops it silently |
+| A failed result post | Tried again three more times over a few seconds, because someone is waiting. A 409 there means eumaeus already told the phone the computer stopped answering. |
+| Anything else that isn't a success (429, 5xx, a 403 or 404 on a listed route, the network) | Exponential backoff with jitter, from 10 seconds doubling to at most 5 minutes; one warning when it starts, one line when eumaeus answers again. A 404 on a listed route is a contract mismatch, and hammering it every 5 seconds would help nobody. |
+
+A request is judged expired by **eumaeus's clock**, which the heartbeat
+carries as `server_time`, so a machine whose clock runs fast doesn't drop
+every request. An expired request is never claimed.
+
+## What building against the real server found (2026-11-29)
+
+The client was run end to end against eumaeus's own machine API (its
+`workbenchapp` and `workbenchbus`, over a real vault, on loopback): enroll,
+heartbeat, inventory, a launch carrying an opening prompt that the agent
+answered, and a stop. That found what the first reading of the contract
+had missed, each now fixed and checked by the fake as well:
+- **Every driver needs `logged_in`.** It comes from `claude auth status
+  --json`, which is Claude Code's own answer; only its `loggedIn` field is
+  read ([04](04-drivers.md)).
+- **A companion's sentence is `reason`**, not `problem`.
+- **An empty list is `[]`, never `null`**, or the whole inventory is refused.
+- **A session's `status` is `idle`, `busy` or `waiting` only.** Claude Code
+  also writes `shell`, which is reported as `busy`.
+- **Free text is capped**: 512 bytes for a title, branch, flag message or
+  companion reason, and counts of 2,000 folders, 2,000 sessions and 16 flags
+  per folder ([03](03-inventory.md)).
+- **Eumaeus checks a launch against the machine's last inventory before
+  queueing it**: a folder it hasn't been told about, or one that isn't
+  trusted and wasn't sent with `trust_folder`, is refused on the phone. A
+  folder made a moment ago can be launched from the phone after the next
+  scan, within 5 minutes.
 
 ## Open questions
 
 All the questions this document put to eumaeus are answered above. What is
 left is ours:
 
-- When `openapi-workbench.yaml` lands, does anything in it differ from this
-  reading? If so, the vendored file wins and this document is corrected.
+- A folder created on the machine can't be launched from the phone until
+  the next scan, up to 5 minutes later. Is that worth a faster scan, or a
+  scan when a launch for an unknown folder is refused? (The refusal happens
+  on eumaeus, so the machine never hears of it.)
 
 **MCP results are text.** Every eumaeus tool returns readable text
 (`mcp.Done`): the answer on the first line, and the session URL on its own
