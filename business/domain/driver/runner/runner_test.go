@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jroedel/agent-boot/business/domain/companion"
 	"github.com/jroedel/agent-boot/business/domain/driver"
 	"github.com/jroedel/agent-boot/foundation/tmux"
 )
@@ -44,7 +45,12 @@ func (f *fakeDriver) FolderFlags(string) []driver.Flag {
 }
 
 func (f *fakeDriver) LaunchCommand(s driver.LaunchSpec) (driver.Command, error) {
-	return driver.Command{Argv: []string{"agent", "--name", s.Name, "--mode", s.PermissionMode}, Dir: s.Folder}, nil
+	argv := []string{"agent", "--name", s.Name, "--mode", s.PermissionMode}
+	for _, c := range s.Companions {
+		argv = append(argv, "--with", c)
+	}
+
+	return driver.Command{Argv: argv, Dir: s.Folder}, nil
 }
 
 func (f *fakeDriver) ResumeCommand(s driver.ResumeSpec) (driver.Command, error) {
@@ -61,6 +67,8 @@ func (f *fakeDriver) Ready(int) (driver.Started, error) {
 
 	return driver.Started{}, driver.NotReady{Reason: "The fake didn't come up."}
 }
+
+func (f *fakeDriver) Companions() []string { return []string{"browser"} }
 
 func (f *fakeDriver) TrustPrompt(screen string) (bool, []string) {
 	if screen == "PROMPT" {
@@ -493,5 +501,67 @@ func TestOnStartedHearsOfEverySessionThatCameUp(t *testing.T) {
 
 	if len(heard) != 1 || heard[0].ID != res.ID || res.ID == "" {
 		t.Errorf("heard %+v for %+v", heard, res)
+	}
+}
+
+// fakeCompanion is a companion that is, or isn't, to be had.
+type fakeCompanion struct {
+	problem string
+	ensured int
+}
+
+func (c *fakeCompanion) Name() string { return "browser" }
+
+func (c *fakeCompanion) Check(context.Context) companion.Availability {
+	return companion.Availability{Available: c.problem == "", Problem: c.problem}
+}
+
+func (c *fakeCompanion) Ensure(context.Context) error {
+	if c.problem != "" {
+		return companion.Unavailable{Problem: c.problem}
+	}
+
+	c.ensured++
+
+	return nil
+}
+
+func TestACompanionIsMadeReadyBeforeTheAgentStarts(t *testing.T) {
+	rg := newRig(t, &fakeDriver{trusted: true, ready: true})
+	c := &fakeCompanion{}
+	rg.r.cfg.Companions = map[string]companion.Companion{"browser": c}
+
+	if _, err := rg.r.Launch(t.Context(), Launch{Driver: "fake", Folder: rg.folder, Companions: []string{"browser"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if c.ensured != 1 || !strings.HasSuffix(strings.Join(rg.term.argv, " "), "--with browser") {
+		t.Errorf("ensured %d times; argv %q", c.ensured, rg.term.argv)
+	}
+}
+
+func TestACompanionThatCantBeHadFailsTheLaunchBeforeItStarts(t *testing.T) {
+	for name, companions := range map[string]map[string]companion.Companion{
+		"not enabled": {},
+		"unavailable": {"browser": &fakeCompanion{problem: "Nobody is logged into the desktop on desk."}},
+	} {
+		rg := newRig(t, &fakeDriver{trusted: true, ready: true})
+		rg.r.cfg.Companions = companions
+
+		_, err := rg.r.Launch(t.Context(), Launch{Driver: "fake", Folder: rg.folder, Companions: []string{"browser"}})
+		ref := refusal(t, err)
+
+		if name == "unavailable" && ref.Message != "Nobody is logged into the desktop on desk." {
+			t.Errorf("%s: %q", name, ref.Message)
+		}
+
+		if rg.term.argv != nil {
+			t.Errorf("%s: the agent was started anyway", name)
+		}
+	}
+
+	rg := newRig(t, &fakeDriver{trusted: true, ready: true})
+	if _, err := rg.r.Launch(t.Context(), Launch{Driver: "fake", Folder: rg.folder, Companions: []string{"printer"}}); err == nil {
+		t.Error("a companion the driver can't use was accepted")
 	}
 }

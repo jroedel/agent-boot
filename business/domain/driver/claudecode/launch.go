@@ -18,7 +18,7 @@ import (
 // in the folder (docs/04, "Launch"). The mode is always passed: without it,
 // Remote Control turns on auto mode, which is wider than the machine allows.
 func (d *Driver) LaunchCommand(spec driver.LaunchSpec) (driver.Command, error) {
-	argv, err := d.command(spec.Name, spec.PermissionMode)
+	argv, err := d.command(spec.Name, spec.PermissionMode, spec.Companions)
 	if err != nil {
 		return driver.Command{}, err
 	}
@@ -33,7 +33,7 @@ func (d *Driver) ResumeCommand(spec driver.ResumeSpec) (driver.Command, error) {
 		return driver.Command{}, driver.Refusef("%q isn't a Claude Code session ID.", spec.SessionID)
 	}
 
-	argv, err := d.command(spec.Name, spec.PermissionMode)
+	argv, err := d.command(spec.Name, spec.PermissionMode, spec.Companions)
 	if err != nil {
 		return driver.Command{}, err
 	}
@@ -41,7 +41,11 @@ func (d *Driver) ResumeCommand(spec driver.ResumeSpec) (driver.Command, error) {
 	return driver.Command{Argv: append(argv, "--resume", spec.SessionID), Dir: spec.Folder}, nil
 }
 
-func (d *Driver) command(name, mode string) ([]string, error) {
+// Companions are what Claude Code can have beside it: a browser, through
+// Claude in Chrome.
+func (d *Driver) Companions() []string { return []string{"browser"} }
+
+func (d *Driver) command(name, mode string, companions []string) ([]string, error) {
 	path, ok := d.claudePath()
 	if !ok {
 		return nil, driver.Refusef("Claude Code isn't installed for this user: there is no claude on the service's PATH or in ~/.local/bin.")
@@ -56,7 +60,20 @@ func (d *Driver) command(name, mode string) ([]string, error) {
 		return nil, driver.Refusef("The installed Claude Code doesn't know the permission mode %q; it knows %s.", mode, strings.Join(known, ", "))
 	}
 
-	return []string{path, "--remote-control", name, "--permission-mode", mode}, nil
+	// Always one or the other: without --chrome a session has no browser
+	// tools when Claude Code's own /chrome setting is off, and the
+	// machine's setting should never decide (docs/04, "Tested").
+	chrome := "--no-chrome"
+
+	for _, c := range companions {
+		if c != "browser" {
+			return nil, driver.Refusef("Claude Code can't use a %q.", c)
+		}
+
+		chrome = "--chrome"
+	}
+
+	return []string{path, "--remote-control", name, "--permission-mode", mode, chrome}, nil
 }
 
 // validSessionID is a session ID as Claude Code makes them: a UUID. Anything

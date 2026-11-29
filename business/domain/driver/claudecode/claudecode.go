@@ -94,7 +94,7 @@ type versionCache struct {
 
 // Check reports whether Claude Code is installed and its version.
 func (d *Driver) Check(ctx context.Context) driver.Capabilities {
-	caps := driver.Capabilities{PermissionModes: d.cfg.PermissionModes, CanResume: true}
+	caps := driver.Capabilities{PermissionModes: d.cfg.PermissionModes, CanResume: true, Companions: d.Companions()}
 
 	path, ok := d.claudePath()
 	if !ok {

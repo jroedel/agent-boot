@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jroedel/agent-boot/business/domain/companion"
 	"github.com/jroedel/agent-boot/business/domain/driver"
 	"github.com/jroedel/agent-boot/foundation/gitinfo"
 )
@@ -35,6 +36,9 @@ type Config struct {
 	Include  []string // folders that are always listed
 	Home     string   // what ~/ means
 	Drivers  []driver.Driver
+
+	// Companions are the companions this machine enabled.
+	Companions []companion.Companion
 }
 
 // Machine is the facts about this machine itself.
@@ -50,11 +54,20 @@ type Snapshot struct {
 	Machine     Machine          `json:"machine"`
 	Roots       []string         `json:"roots"`
 	Drivers     []DriverInfo     `json:"drivers"`
+	Companions  []CompanionInfo  `json:"companions,omitzero"`
 	Folders     []Folder         `json:"folders"`
 	Sessions    []driver.Session `json:"sessions"`
 	Omitted     *Omitted         `json:"omitted,omitempty"`
 	GeneratedAt time.Time        `json:"generated_at"`
 	Hash        string           `json:"hash"`
+}
+
+// CompanionInfo is a companion's name and whether it can be had now: the
+// phone can say "no browser: nobody is logged into the desktop" before
+// anyone asks for one (docs/06, "workbench_list_machines").
+type CompanionInfo struct {
+	Name string `json:"name"`
+	companion.Availability
 }
 
 // DriverInfo is a driver's name and what it can do.
@@ -101,6 +114,10 @@ func Scan(ctx context.Context, cfg Config, now time.Time) (Snapshot, error) {
 		}
 
 		sessions = append(sessions, s...)
+	}
+
+	for _, c := range cfg.Companions {
+		snap.Companions = append(snap.Companions, CompanionInfo{Name: c.Name(), Availability: c.Check(ctx)})
 	}
 
 	found := walk(cfg)

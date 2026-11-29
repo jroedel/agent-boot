@@ -34,9 +34,26 @@ func TestTheLaunchCommandAlwaysNamesTheMode(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []string{claude, "--remote-control", "app", "--permission-mode", "manual"}
+	want := []string{claude, "--remote-control", "app", "--permission-mode", "manual", "--no-chrome"}
 	if !slices.Equal(cmd.Argv, want) || cmd.Dir != "/work/app" {
 		t.Errorf("got %q in %s", cmd.Argv, cmd.Dir)
+	}
+}
+
+// Claude in Chrome is always on or off by the request, never by the
+// machine's own /chrome setting.
+func TestTheBrowserIsAlwaysSaidOneWayOrTheOther(t *testing.T) {
+	f := newFixture(t)
+	f.installClaude()
+	d := f.driver(true)
+
+	cmd, err := d.LaunchCommand(driver.LaunchSpec{Folder: "/work/app", Name: "app", PermissionMode: "manual", Companions: []string{"browser"}})
+	if err != nil || cmd.Argv[len(cmd.Argv)-1] != "--chrome" || slices.Contains(cmd.Argv, "--no-chrome") {
+		t.Errorf("with the browser: %q, %v", cmd.Argv, err)
+	}
+
+	if _, err := d.LaunchCommand(driver.LaunchSpec{Folder: "/work/app", Name: "app", PermissionMode: "manual", Companions: []string{"printer"}}); err == nil {
+		t.Error("an unknown companion was accepted")
 	}
 }
 
@@ -52,7 +69,7 @@ func TestAResumeNamesTheSessionAndRefusesAnythingElse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := strings.Join(cmd.Argv[1:], " "); got != "--remote-control app --permission-mode plan --resume "+id {
+	if got := strings.Join(cmd.Argv[1:], " "); got != "--remote-control app --permission-mode plan --no-chrome --resume "+id {
 		t.Errorf("argv = %s", got)
 	}
 

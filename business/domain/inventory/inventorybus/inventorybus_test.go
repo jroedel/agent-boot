@@ -41,6 +41,7 @@ func (f fakeDriver) ResumeCommand(driver.ResumeSpec) (driver.Command, error) {
 	return driver.Command{}, nil
 }
 func (f fakeDriver) Ready(int) (driver.Started, error)              { return driver.Started{}, nil }
+func (f fakeDriver) Companions() []string                           { return nil }
 func (f fakeDriver) TrustPrompt(string) (shown bool, keys []string) { return false, nil }
 
 var now = time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
