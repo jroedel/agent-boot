@@ -32,6 +32,18 @@ func (f *fakeDriver) Name() string                                       { retur
 func (f *fakeDriver) Check(context.Context) driver.Capabilities          { return driver.Capabilities{} }
 func (f *fakeDriver) Sessions(context.Context) ([]driver.Session, error) { return f.sessions, nil }
 
+func (f *fakeDriver) Running(context.Context) ([]string, error) {
+	var ids []string
+
+	for _, s := range f.sessions {
+		if s.State == driver.Running {
+			ids = append(ids, s.ID)
+		}
+	}
+
+	return ids, nil
+}
+
 func (f *fakeDriver) FolderTrust(string) driver.Trust {
 	if f.trusted {
 		return driver.Trusted

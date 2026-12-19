@@ -3,7 +3,8 @@
 // asks for requests about every five seconds, turns each one into a call to
 // the runner and the runner's answer into a result, sends the heartbeat and
 // the inventory at their slower pace, and backs off when eumaeus can't be
-// reached.
+// reached. With each poll it also asks whether a session has started or
+// ended at the desk, and when one has, it sends the inventory at once.
 //
 // A request is handled exactly as `agent-boot launch` handles one typed at
 // the desk, with one difference: it is marked as coming from the phone, so
@@ -69,6 +70,13 @@ type Config struct {
 	// scan, which is what happens right after a request, so that the phone
 	// sees the new session at once; otherwise the last scan will do.
 	Inventory func(ctx context.Context, fresh bool) (body []byte, hash string, err error)
+
+	// SessionsChanged, when set, reports whether a session has started or
+	// ended since the last scan. It is asked with every poll, so it must be
+	// cheap; when it says yes, a fresh inventory is sent, as after a request,
+	// so that a session closed at the desk can be resumed from the phone at
+	// once (docs/03-inventory.md, "Searching").
+	SessionsChanged func(ctx context.Context) bool
 
 	Log *slog.Logger
 	Now func() time.Time
@@ -247,14 +255,23 @@ func (a *App) backoff() time.Duration {
 }
 
 // tick is one turn of the loop: the heartbeat and the inventory when they
-// are due, then the requests.
+// are due, or the inventory alone when a session has started or ended, then
+// the requests.
 func (a *App) tick(ctx context.Context) error {
-	if !a.cfg.Now().Before(a.nextBeat) {
+	switch {
+	case !a.cfg.Now().Before(a.nextBeat):
 		if err := a.heartbeat(ctx); err != nil {
 			return err
 		}
 
-		if err := a.sendInventory(ctx, false); err != nil {
+		// A session that started or ended is in this scan too, so that it
+		// isn't sent once now and noticed again on the next turn.
+		fresh := a.cfg.SessionsChanged != nil && a.cfg.SessionsChanged(ctx)
+		if err := a.sendInventory(ctx, fresh); err != nil {
+			return err
+		}
+	case a.cfg.SessionsChanged != nil && a.cfg.SessionsChanged(ctx):
+		if err := a.sendInventory(ctx, true); err != nil {
 			return err
 		}
 	}

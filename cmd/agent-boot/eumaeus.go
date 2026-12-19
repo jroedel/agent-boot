@@ -274,13 +274,14 @@ func (t *talker) notify() {
 // app makes the conversation for a token.
 func (t *talker) app(token string) *requestapp.App {
 	return requestapp.New(requestapp.Config{
-		Machine:   t.w.machine,
-		Client:    eumaeus.New(t.cfg.EumaeusURL, token, userAgent(), nil),
-		Runner:    t.w.runner,
-		Inventory: t.inv.report,
-		Log:       t.log.With("eumaeus", t.cfg.EumaeusURL),
-		Busy:      &t.busy,
-		Changed:   t.notify,
+		Machine:         t.w.machine,
+		Client:          eumaeus.New(t.cfg.EumaeusURL, token, userAgent(), nil),
+		Runner:          t.w.runner,
+		Inventory:       t.inv.report,
+		SessionsChanged: t.inv.sessionsChanged,
+		Log:             t.log.With("eumaeus", t.cfg.EumaeusURL),
+		Busy:            &t.busy,
+		Changed:         t.notify,
 	})
 }
 

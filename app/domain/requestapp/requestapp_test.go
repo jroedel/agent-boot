@@ -286,6 +286,71 @@ func TestTheInventoryIsSentAtStartAndAgainOnlyWhenItChanges(t *testing.T) {
 	eventually(t, "the changed inventory", func() bool { return strings.Contains(string(r.srv.Inventory()), "v0.1.1") })
 }
 
+// A session closed at the desk is sent within a poll, not at the next
+// heartbeat, and only once: the fresh scan it causes takes the change in.
+func TestASessionStartedOrEndedIsSentWithoutWaitingForTheHeartbeat(t *testing.T) {
+	r := newRig(t)
+
+	var ended bool // a session ended since the last scan
+
+	r.app.cfg.SessionsChanged = func(context.Context) bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+
+		return ended
+	}
+
+	r.app.cfg.Inventory = func(_ context.Context, fresh bool) ([]byte, string, error) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+
+		if fresh {
+			r.scans++
+
+			if ended {
+				r.inv = strings.Replace(r.inv, `"sessions":[]`, `"sessions":[{"driver":"claude-code","session_id":"s-closed","folder":"/work/app","state":"resumable"}]`, 1)
+				ended = false
+			}
+		}
+
+		return []byte(r.inv), r.inv, nil
+	}
+
+	r.start(t)
+
+	eventually(t, "the first inventory", func() bool { return len(r.srv.Inventory()) > 0 })
+	eventually(t, "several polls", func() bool { return r.srv.Calls("GET /machines/me/requests") > 5 })
+
+	r.mu.Lock()
+	scans := r.scans
+	r.mu.Unlock()
+
+	if n := r.srv.Calls("PUT /machines/me/inventory"); n != 1 || scans != 0 {
+		t.Fatalf("with nothing started or ended: %d sends and %d fresh scans, want 1 and 0", n, scans)
+	}
+
+	r.mu.Lock()
+	ended = true
+	r.mu.Unlock()
+
+	eventually(t, "the closed session on eumaeus", func() bool { return strings.Contains(string(r.srv.Inventory()), "s-closed") })
+
+	polls := r.srv.Calls("GET /machines/me/requests")
+	eventually(t, "several more polls", func() bool { return r.srv.Calls("GET /machines/me/requests") > polls+5 })
+
+	r.mu.Lock()
+	scans = r.scans
+	r.mu.Unlock()
+
+	if n := r.srv.Calls("PUT /machines/me/inventory"); n != 2 || scans != 1 {
+		t.Errorf("after one session ended: %d sends and %d fresh scans, want 2 and 1", n, scans)
+	}
+
+	if n := r.srv.Calls("GET /machines/me"); n != 1 {
+		t.Errorf("the heartbeat was asked %d times; the send shouldn't have waited for it", n)
+	}
+}
+
 func TestARetiredComputerStops(t *testing.T) {
 	r := newRig(t)
 	r.srv.Retire()

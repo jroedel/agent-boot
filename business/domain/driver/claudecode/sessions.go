@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -108,12 +109,27 @@ func (d *Driver) startedByAgentBoot(id string) bool {
 	return d.cfg.StartedByAgentBoot != nil && d.cfg.StartedByAgentBoot(id)
 }
 
-// running reads ~/.claude/sessions/*.json, keeping only the ones whose
-// process is alive and is the process that wrote the file: a PID reused after
-// a crash or a reboot would otherwise report a session that is long gone.
-func (d *Driver) running() map[string]driver.Session {
+// Running are the IDs of the running sessions: the session files and their
+// processes, and no transcript, so that it can be asked every few seconds.
+func (d *Driver) Running(context.Context) ([]string, error) {
+	live := d.live()
+
+	ids := make([]string, 0, len(live))
+	for _, ls := range live {
+		ids = append(ids, ls.SessionID)
+	}
+
+	slices.Sort(ids)
+
+	return slices.Compact(ids), nil
+}
+
+// live reads ~/.claude/sessions/*.json, keeping only the ones whose process
+// is alive and is the process that wrote the file: a PID reused after a
+// crash or a reboot would otherwise report a session that is long gone.
+func (d *Driver) live() []liveSession {
 	files, _ := filepath.Glob(filepath.Join(d.claudeDir(), "sessions", "*.json"))
-	out := make(map[string]driver.Session, len(files))
+	out := make([]liveSession, 0, len(files))
 
 	for _, f := range files {
 		b, err := os.ReadFile(f)
@@ -130,6 +146,18 @@ func (d *Driver) running() map[string]driver.Session {
 			continue
 		}
 
+		out = append(out, ls)
+	}
+
+	return out
+}
+
+// running are the running sessions, by ID, as the inventory reports them.
+func (d *Driver) running() map[string]driver.Session {
+	live := d.live()
+	out := make(map[string]driver.Session, len(live))
+
+	for _, ls := range live {
 		out[ls.SessionID] = driver.Session{
 			Driver:             Name,
 			ID:                 ls.SessionID,
