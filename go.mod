@@ -6,7 +6,7 @@ module github.com/jroedel/agent-boot
 // every standard library advisory fixed since. go-version.yml raises it when
 // a 1.27 patch release ships. One directive and no toolchain line:
 // .claude/skills/writing-go.
-go 1.27.4
+go 1.27.5
 
 require github.com/BurntSushi/toml v1.6.0
 
