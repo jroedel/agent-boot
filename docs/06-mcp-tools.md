@@ -174,7 +174,7 @@ All three return `{request_id, state: "queued", expires_at}` at once.
 
 | Tool | Why not, for now |
 |---|---|
-| `workbench_refresh_inventory` | The inventory is sent on every change and at least every 15 minutes, and again after every request. A forced rescan would save minutes at most. It can be added as a fourth request kind if that proves wrong. |
+| `workbench_refresh_inventory` | The inventory is sent on every change and at least every 15 minutes, and again after every request. A session started or closed at the desk is sent within seconds. A forced rescan would save minutes at most. It can be added as a fourth request kind if that proves wrong. |
 | `workbench_rename_session` | Not part of bringing an agent online. A name can be given at launch. |
 | `workbench_send_prompt`, `workbench_read_transcript` | That is relaying the conversation, which Remote Control does. It is a non-goal ([01](01-overview.md)). |
 | `workbench_list_drivers` | Folded into `workbench_list_machines`. |

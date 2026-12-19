@@ -38,10 +38,24 @@ Nothing else counts. There is no "has a `go.mod`" or "has a
   otherwise be skipped.
 - It never follows symlinks out of a root.
 
-The search runs at start, then every five minutes, and after every request.
-It is cheap. On the first machine (38 folders, 41 sessions), a scan takes
-under two seconds and makes a 35 KB snapshot: one `stat` per directory,
-plus one `git log -1` for each repository found.
+The search runs at start, then every five minutes, after every request,
+and when a session starts or ends. It is cheap. On the first machine (38
+folders, 41 sessions), a scan takes under two seconds and makes a 35 KB
+snapshot: one `stat` per directory, plus one `git log -1` for each
+repository found.
+
+**A session started or closed at the desk is noticed within seconds.**
+While eumaeus is on, each request poll (about every 5 seconds) also lists
+the running sessions, and nothing else: for Claude Code, one read of each
+`~/.claude/sessions/<pid>.json` and of its process's `/proc` entry, with no
+walk and no git. When that list differs from the one the last scan found, a
+full scan runs and the inventory is sent. The reason is a session closed at
+the desk, often to restart it with new settings: the phone can resume it a
+few seconds later instead of up to six minutes later, which is what waiting
+for the next scan and then the next heartbeat used to cost. A session's
+status (idle, busy, waiting) is not watched this way. It changes all the
+time, and following it would send the inventory every few seconds; it is
+brought up to date by the scan every five minutes.
 
 ### What is reported per folder
 
@@ -210,6 +224,7 @@ built to fit them:
 | The snapshot's hash changed | something new to say |
 | 15 minutes since the last send | so "nothing changed" can be told apart from "gone quiet" |
 | Right after any request | so the phone sees a new session without waiting for a scan |
+| A session started or ended | so a session closed at the desk can be resumed from the phone at once |
 
 ## Open questions
 

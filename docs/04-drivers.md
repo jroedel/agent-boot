@@ -34,6 +34,7 @@ type Driver interface {
     Name() string                                  // "claude-code"
     Check(ctx) Capabilities                        // installed? logged in? version? what it can do
     Sessions(ctx) ([]Session, error)               // running + resumable, for the inventory (03)
+    Running(ctx) ([]string, error)                 // IDs of the running sessions; cheap, asked every few seconds
     LaunchCommand(LaunchSpec) (Command, error)     // argv + working directory, from fixed parts
     ResumeCommand(ResumeSpec) (Command, error)
     Ready(pid int) (Started, error)                // has the agent come up and become reachable? NotReady while not yet
@@ -51,6 +52,11 @@ type Driver interface {
   "logged in" is `claude auth status --json`, Claude Code's own answer,
   asked at most once a minute. Only its `loggedIn` field is read; the same
   output carries the account's email address, which is never kept or sent.
+- `Running` is a second, smaller question beside `Sessions`: which sessions
+  are running now, by ID. It is asked with every request poll, so that a
+  session started or closed at the desk reaches the phone within seconds
+  ([03](03-inventory.md), "Searching"). `Sessions` reads every transcript
+  in the window, which is fine every few minutes and not every few seconds.
 - `LaunchSpec` holds a folder (already checked to be in the inventory, see
   [07](07-security.md)), a session name, a permission mode, the companions
   the runner has already made ready, and an optional opening prompt, which
