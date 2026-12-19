@@ -50,6 +50,7 @@ start
  ├─ load config (unknown key = error), open state dir, take the lock
  └─ loop
      ├─ every ~5 s:  GET requests (ETag)  → for each: claim → runner/driver → report result → rescan → PUT inventory
+     │               running sessions changed since the last scan? → rescan → PUT inventory
      ├─ every ~60 s: GET /machines/me     heartbeat; what eumaeus serves (api.serves)
      ├─ if inventory changed or 15 min stale: PUT inventory
      └─ hourly: self-update check         (may exit 75 for systemd to restart into the new version)
@@ -69,7 +70,9 @@ nothing and add failure modes.
 picture and hashes it. It is sent when the hash changes, and in any case at
 least every 15 minutes, so eumaeus can tell "nothing changed" apart from
 "not reporting". It is also sent right after every request, so the phone
-sees the new session at once ([03](03-inventory.md)).
+sees the new session at once, and as soon as a session starts or ends at
+the desk, which the request poll notices by listing only the running
+sessions ([03](03-inventory.md)).
 
 ## Process model: sessions outlive the daemon
 

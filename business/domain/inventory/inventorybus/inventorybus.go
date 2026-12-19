@@ -124,6 +124,30 @@ type Folder struct {
 	Flags          []driver.Flag           `json:"flags,omitzero"`
 }
 
+// Running are the sessions running now across every driver, as
+// "<driver>/<id>", sorted. It is the cheap question asked with every request
+// poll: when its answer differs from the one taken at the last scan, a
+// session started or ended, and a scan is due (docs/03-inventory.md,
+// "Searching"). The driver's name keeps two drivers' IDs apart.
+func Running(ctx context.Context, cfg Config) ([]string, error) {
+	var out []string
+
+	for _, d := range cfg.Drivers {
+		ids, err := d.Running(ctx)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, id := range ids {
+			out = append(out, d.Name()+"/"+id)
+		}
+	}
+
+	slices.Sort(out)
+
+	return out, nil
+}
+
 // Scan builds a snapshot.
 func Scan(ctx context.Context, cfg Config, now time.Time) (Snapshot, error) {
 	// Every list starts empty rather than nil, so that "none" is sent as

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -201,6 +202,38 @@ func TestAReusedPIDIsNotARunningSession(t *testing.T) {
 		if s.State == driver.Running {
 			t.Errorf("%s reported as running", s.ID)
 		}
+	}
+}
+
+// Running is the cheap list asked every few seconds: the live sessions'
+// IDs, sorted, without the dead or the reused, and without reading a
+// transcript, of which there are none here.
+func TestRunningListsOnlyLiveSessionsSorted(t *testing.T) {
+	f := newFixture(t)
+	f.process(4242, "1000")
+	f.process(4343, "2000")
+	f.process(6666, "9999")
+	f.write(".claude/sessions/4343.json", `{"pid":4343,"sessionId":"s-b","cwd":"/work/app","procStart":"2000"}`)
+	f.write(".claude/sessions/4242.json", `{"pid":4242,"sessionId":"s-a","cwd":"/work/app","procStart":"1000"}`)
+	f.write(".claude/sessions/5555.json", `{"pid":5555,"sessionId":"s-dead","cwd":"/work/app","procStart":"1000"}`)
+	f.write(".claude/sessions/6666.json", `{"pid":6666,"sessionId":"s-reused","cwd":"/work/app","procStart":"1000"}`)
+
+	ids, err := f.driver(true).Running(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"s-a", "s-b"}; !slices.Equal(ids, want) {
+		t.Errorf("got %q, want %q", ids, want)
+	}
+}
+
+func TestRunningIsEmptyWithNoSessions(t *testing.T) {
+	f := newFixture(t)
+
+	ids, err := f.driver(true).Running(t.Context())
+	if err != nil || len(ids) != 0 {
+		t.Errorf("got %q, %v; want none", ids, err)
 	}
 }
 

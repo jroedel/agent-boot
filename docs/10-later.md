@@ -34,6 +34,13 @@ than drifted into**. Moving one into scope means updating
   a folder writable by other users, a git remote on an unfamiliar host,
   symlinks leading out of the root, or large untracked binaries. Each one
   is added only if it is cheap and its flag means something.
+- **Restart a session from the phone.** One request that stops a session
+  and resumes it, for when it has to start again to pick up new settings,
+  such as its MCP servers. Stop and then resume does the same today, and a
+  session closed at the desk can be resumed within seconds
+  ([03](03-inventory.md)). It would need a fourth request kind, which is
+  eumaeus's to add, and [07](07-security.md) would have to allow it. The
+  rule for stop would still hold: only a session agent-boot started.
 - **Warning before the agent's login expires.** Claude Code shows "Your
   login expires in 3 days". Reporting that would need a driver-specific
   fact with no obvious equivalent for other agents, so it waits.

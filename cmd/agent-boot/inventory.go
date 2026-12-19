@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -209,6 +210,30 @@ type scanner struct {
 	log  *slog.Logger
 	mu   sync.Mutex
 	last inventorybus.Snapshot
+
+	// running is what inventorybus.Running said when last was taken. It is
+	// kept from the drivers' own answer rather than read off the snapshot,
+	// which may have trimmed a session to fit eumaeus's limits: a session
+	// missing from the snapshot would then look new at every poll, and
+	// every poll would scan.
+	running []string
+}
+
+// sessionsChanged reports whether a session has started or ended since the
+// last scan, by asking only which sessions are running (docs/03-inventory.md,
+// "Searching"). The eumaeus conversation asks it with every request poll,
+// and a scan follows when it says yes. It never scans itself. A driver that
+// can't answer reads as no change: the scan every few minutes still runs.
+func (s *scanner) sessionsChanged(ctx context.Context) bool {
+	now, err := inventorybus.Running(ctx, s.cfg)
+	if err != nil {
+		return false
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return !slices.Equal(now, s.running)
 }
 
 // counts is the last scan's numbers, for `agent-boot status`.
@@ -262,10 +287,18 @@ func (s *scanner) scan(ctx context.Context) {
 }
 
 func (s *scanner) scanLocked(ctx context.Context) {
+	// Taken before the scan, so that a session that ends during it is
+	// noticed at the next poll rather than missed.
+	ids, idsErr := inventorybus.Running(ctx, s.cfg)
+
 	snap, err := inventorybus.Scan(ctx, s.cfg, time.Now())
 	if err != nil {
 		s.log.Warn("scanning the inventory failed", "err", err)
 		return
+	}
+
+	if idsErr == nil {
+		s.running = ids
 	}
 
 	if snap.Hash != s.last.Hash {

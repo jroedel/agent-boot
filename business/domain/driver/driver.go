@@ -26,6 +26,14 @@ type Driver interface {
 	// (docs/03-inventory.md, "Sessions").
 	Sessions(ctx context.Context) ([]Session, error)
 
+	// Running are the IDs of the sessions running now, sorted. It is asked
+	// with every request poll, every few seconds, so that a session started
+	// or closed at the desk reaches the phone at once (docs/03-inventory.md,
+	// "Searching"), and so it must be cheap: Sessions reads every transcript
+	// in the window, which is fine every few minutes and not every few
+	// seconds.
+	Running(ctx context.Context) ([]string, error)
+
 	// FolderTrust is whether the agent will start in folder without asking
 	// (docs/04, "Folder trust").
 	FolderTrust(folder string) Trust

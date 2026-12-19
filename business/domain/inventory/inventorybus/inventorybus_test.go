@@ -1,6 +1,7 @@
 package inventorybus
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,15 +18,29 @@ import (
 
 // fakeDriver reports what a test tells it to.
 type fakeDriver struct {
+	name     string // "fake" when empty
 	sessions []driver.Session
 	trusted  []string
 }
 
-func (f fakeDriver) Name() string { return "fake" }
+func (f fakeDriver) Name() string { return cmp.Or(f.name, "fake") }
 func (f fakeDriver) Check(context.Context) driver.Capabilities {
 	return driver.Capabilities{Installed: true, Version: "1.0"}
 }
 func (f fakeDriver) Sessions(context.Context) ([]driver.Session, error) { return f.sessions, nil }
+func (f fakeDriver) Running(context.Context) ([]string, error) {
+	var ids []string
+
+	for _, s := range f.sessions {
+		if s.State == driver.Running {
+			ids = append(ids, s.ID)
+		}
+	}
+
+	slices.Sort(ids)
+
+	return ids, nil
+}
 func (f fakeDriver) FolderTrust(folder string) driver.Trust {
 	if slices.Contains(f.trusted, folder) {
 		return driver.Trusted
@@ -87,6 +102,26 @@ func scan(t *testing.T, cfg Config) Snapshot {
 	}
 
 	return s
+}
+
+func TestRunningNamesTheDriverAndSortsAcrossDrivers(t *testing.T) {
+	cfg := Config{Drivers: []driver.Driver{
+		fakeDriver{name: "zeta", sessions: []driver.Session{{ID: "a", State: driver.Running}}},
+		fakeDriver{name: "alpha", sessions: []driver.Session{
+			{ID: "b", State: driver.Running},
+			{ID: "old", State: driver.Resumable},
+			{ID: "a", State: driver.Running},
+		}},
+	}}
+
+	got, err := Running(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"alpha/a", "alpha/b", "zeta/a"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
 }
 
 func TestTheWalkFindsRepositoriesAndStopsInsideThem(t *testing.T) {
